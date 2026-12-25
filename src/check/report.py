@@ -1,0 +1,125 @@
+"""Plain words for people, JSON for agents."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from src.check import decide as d
+from src.check.runner import SUITE, Outcome
+
+SHOWN = 20        # names per section before "and N more"; --json always has all of them
+_TITLES = {d.BROKEN: "BROKEN BY THIS CHANGE", d.ALREADY: "ALREADY BROKEN", d.UNRELIABLE: "UNRELIABLE",
+           d.REMOVED: "TESTS REMOVED OR SKIPPED", d.CANNOT_TELL: "COULD NOT TELL"}
+
+
+def name_cases(decision: d.Decision) -> None:
+    """Give every listed case the shortest name that is unique, and fold tests whose name changes every run."""
+    folded: dict[str, d.Case] = {}
+    keep = []
+    for c in decision.lists[d.CANNOT_TELL]:
+        if "changes from run to run" in c.note:
+            c.id = c.id.partition("[")[0] + "[...]"
+            if c.id in folded:
+                continue
+            folded[c.id] = c
+        keep.append(c)
+    decision.lists[d.CANNOT_TELL] = keep
+    cases = [c for group in decision.lists.values() for c in group]
+    options = {id(c): _names(c) for c in cases}
+    taken = [Counter(names) for names in zip(*options.values())]
+    for c in cases:
+        mine = options[id(c)]
+        c.name = next((name for name, count in zip(mine, taken) if count[name] == 1), c.id)
+    for group in decision.lists.values():
+        group.sort(key=lambda c: (c.name, c.id))
+
+
+def _names(c: d.Case) -> tuple[str, ...]:
+    """Shortest first: the function, with its class, with its file's name, the full id."""
+    if c.kind != "test":
+        return (c.id,) * 4
+    head, bracket, tail = c.id.partition("[")
+    parts = head.split("::")
+    return parts[-1] + bracket + tail, "::".join(parts[1:]) + bracket + tail, c.id.rpartition("/")[2] if "/" not in tail else c.id, c.id
+
+
+def _join(names: list[str]) -> str:
+    if len(names) > 6:
+        names = names[:5] + [f"{len(names) - 5} more"]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _still_failing(cases: list[d.Case]) -> str:
+    """How many of the tests that failed before fail now too; those removed or skipped since, and subtests, are not counted."""
+    kinds = Counter("test file" if c.kind == "file" else "test" for c in cases
+                    if d.side(c.now) == "fail" and c.parent is None)
+    if not kinds:
+        return ""
+    parts = [f"{n} {kind}{'s' if n > 1 else ''}" for kind, n in sorted(kinds.items())]
+    was, fail = ("was", "fails") if kinds.total() == 1 else ("were", "fail")
+    return f" {' and '.join(parts)} {was} already failing there and still {fail}."
+
+
+def summary(outcome: Outcome) -> str:
+    """The one sentence after the verdict."""
+    dec = outcome.decision
+    if dec.verdict == d.NOT_READY:
+        fix, back = ([c.name for c in dec.lists[k]] for k in (d.BROKEN, d.REMOVED))
+        parts = [f"Fix {_join(fix)}"] if fix else []
+        if back:
+            parts.append(("restore " if fix else "Restore ") + _join(back))
+        return (", and " if len(fix) > 1 or len(back) > 1 else " and ").join(parts) + "."
+    if dec.verdict == d.COULD_NOT_CHECK:
+        return dec.reasons[0] if dec.reasons else "There was no clear answer."
+    if dec.verdict == d.NO_TESTS:
+        return "No tests ran, so nothing was checked."
+    return f"Nothing that worked at commit {outcome.cmp.short} is broken." + _still_failing(dec.lists[d.ALREADY])
+
+
+def as_text(outcome: Outcome) -> str:
+    """The report people read."""
+    dec, cmp = outcome.decision, outcome.cmp
+    lines = []
+    if cmp:
+        n = len(cmp.changed)
+        lines += [f"BlastRadius   {n} file{'s' if n != 1 else ''} changed",
+                  f"Compared with commit {cmp.short} ({cmp.why})", ""]
+    else:
+        lines += ["BlastRadius", ""]
+    width = max([len(c.name) for k in _TITLES for c in dec.lists[k][:SHOWN]] or [0])
+    for key, title in _TITLES.items():
+        cases = dec.lists[key]
+        if cases:
+            lines.append(f"{title} ({len(cases)})")
+            lines += [f"  {c.name:<{min(width, 60)}}   {c.note}" for c in cases[:SHOWN]]
+            if len(cases) > SHOWN:
+                lines.append(f"  and {len(cases) - SHOWN} more (see --json)")
+    if outcome.edited:
+        lines.append(f"TESTS EDITED BY THIS CHANGE ({len(outcome.edited)})")
+        lines += [f"  {p}" for p in outcome.edited[:SHOWN]]
+        if len(outcome.edited) > SHOWN:
+            lines.append(f"  and {len(outcome.edited) - SHOWN} more (see --json)")
+        lines.append("  BlastRadius can't tell whether these were weakened.")
+    more = dec.reasons[1:] if dec.verdict == d.COULD_NOT_CHECK else dec.reasons
+    if outcome.notices or more:
+        lines.append("NOTE")
+        lines += ["  " + ln for text in [*more, *outcome.notices] for ln in text.splitlines()]
+    lines.append(f"Verdict: {dec.verdict.replace('_', ' ')}. {summary(outcome)}")
+    return "\n".join(lines)
+
+
+def as_json(outcome: Outcome) -> dict:
+    """The report agents read (schema 1)."""
+    dec, cmp = outcome.decision, outcome.cmp
+    return {
+        "schema": 1, "verdict": dec.verdict, "exit_code": dec.exit_code, "summary": summary(outcome),
+        "compared_with": {"commit": cmp.base, "why": cmp.why} if cmp else None,
+        "project": str(cmp.top) if cmp else None, "python": outcome.python,
+        "changed_files": sorted(cmp.changed) if cmp else [],
+        **{k: [{"id": c.id, "name": c.name, "before": list(c.before), "now": list(c.now), "message": c.message,
+                "note": c.note} for c in dec.lists[k]] for k in d.LISTS},
+        "edited_tests": outcome.edited, "notices": outcome.notices, "reasons": dec.reasons,
+    }
+
+
+__all__ = ["SUITE", "as_json", "as_text", "name_cases", "summary"]

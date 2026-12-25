@@ -1,0 +1,22 @@
+BlastRadius   3 files changed
+Compared with commit <id> (your last commit)
+
+BROKEN BY THIS CHANGE (3)
+  test_checkout_total   worked before, fails now
+  test_new_coupon       new test, fails now
+  test_price[gbp]       worked before, fails now
+ALREADY BROKEN (2)
+  test_old_login        was failing at commit <id>
+  test_price[eur]       was failing at commit <id>
+UNRELIABLE (1)
+  test_clock            passes and fails on the same code
+TESTS REMOVED OR SKIPPED (2)
+  test_gift_wrap        ran before, now removed
+  test_refund           ran before, now skipped
+TESTS EDITED BY THIS CHANGE (1)
+  tests/test_shop.py
+  BlastRadius can't tell whether these were weakened.
+NOTE
+  Earlier commits are not included, so a test they broke shows as already broken.
+  To include the last commit too: blastradius check --base HEAD~1
+Verdict: NOT READY. Fix test_checkout_total, test_new_coupon and test_price[gbp], and restore test_gift_wrap and test_refund.

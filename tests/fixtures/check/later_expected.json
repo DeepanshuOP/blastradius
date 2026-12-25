@@ -1,0 +1,8 @@
+{
+  "written": "by hand, 2026-12-25, before the scenario was run for the first time",
+  "scenarios": {
+    "real_break_then_time_runs_out": {"verdict": "NOT_READY", "broken": ["test_add"], "cannot_tell": ["test_sometimes"], "reason_contains": "Time ran out"},
+    "old_breaks_of_every_kind":      {"verdict": "CHECKED", "already_broken": ["test_old_bug", "test_older_bug", "test_skipped_now", "tests/test_bad.py"],
+                                      "summary": "Nothing that worked at commit <id> is broken. 2 tests and 1 test file were already failing there and still fail."}
+  }
+}

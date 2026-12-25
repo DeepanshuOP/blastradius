@@ -15,13 +15,19 @@ class GitError(RuntimeError):
     """A git command exited non-zero."""
 
 
-def git(repo: Path | str, *args: str, check: bool = True) -> str:
+def git(repo: Path | str, *args: str, check: bool = True, env: dict[str, str] | None = None) -> str:
     """Run ``git -C repo args`` and return stripped stdout.
+
+    Args:
+        repo: The repository.
+        *args: Git arguments.
+        check: Raise when the command fails.
+        env: Environment to use instead of this process's.
 
     Raises:
         GitError: When ``check`` and the command fails.
     """
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    env = dict(os.environ if env is None else env, GIT_TERMINAL_PROMPT="0")
     proc = subprocess.run(
         ["git", "-C", str(repo), *args], capture_output=True, text=True, env=env
     )
