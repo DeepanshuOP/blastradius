@@ -238,6 +238,10 @@ class Side:
         if "pytest-cov" in self.python.plugins and not off and "no:cov" not in settings \
                 and "no:pytest_cov" not in settings:
             cmd += ["--no-cov"]
+        if self.count > 1:
+            # Python's own error text: pytest's takes ten times as long to write when hundreds of tests fail. Only a side's
+            # first run needs that longer text (see _doubts); from repeats only the state and the message are used.
+            cmd += ["--tb=native"]
         return cmd + ([os.path.relpath(f, self.folder) for f in files] if files is not None else [])
 
     def run(self, files: list[str] | None, timeout: float, extra: list[str] = ()) -> Run:
