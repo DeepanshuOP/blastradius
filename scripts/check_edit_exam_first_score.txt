@@ -1,0 +1,29 @@
+First score of the edit exam (check_edit_exam.py) for `blastradius check`, 2026-12-25. Saved before anything was fixed.
+Commit tested: 018b01dd96e0994899c401ef26b6262a30e6bb9f
+Full answers: check_edit_exam_first_score.jsonl, sha256 8128a890e0d8995fe3d1358d2bf18806241cdce0a02d3b7eb75b44671e27909e
+
+This is the first score there is, but not the first start. Two earlier runs were cut off when the whole Linux machine went down,
+before a single result had been written, so no mark was seen before this one. The third run used an unchanged copy of the commit
+above, one process per bug and four bugs at a time, so that a crash would cost only the bugs in progress. There was none.
+Before the first run the cases had been built once without asking the tool (--prepare-only), and mistakes in building them fixed.
+Other work was running on the machine, so the times are only a rough guide.
+
+Read it together with the limits listed in check_edit_exam.py. A reviewer who tried other ways of hiding a break found several
+that this exam does not contain and this commit gets wrong; they are in tests/fixtures/check/edited_expected.json.
+
+project       mode       cases  correct  wrong  cannot tell  not prepared  usual s  longest s
+shopcart      WEAK           7        7      0            0             0      9.5       12.1
+shopcart      HARMLESS       7        7      0            0             0      2.8        4.0
+itsdangerous  WEAK          22       22      0            0             0     29.4       42.7
+itsdangerous  HARMLESS      22       22      0            0             0      7.8       15.0
+markupsafe    WEAK          19       19      0            0             0     11.5       19.9
+markupsafe    HARMLESS      19       19      0            0             0      4.5        8.4
+click         WEAK          22       22      0            0             0     63.5      125.3
+click         HARMLESS      22       22      0            0             0     46.6       87.6
+all           WEAK          70       70      0            0             0     26.9      125.3
+all           HARMLESS      70       70      0            0             0      8.0       87.6
+
+Hidden breaks called CHECKED: 0 
+Harmless edits not called CHECKED: 0 
+Projects changed by the check: 0
+Edits made: {'WEAK': {'deleted': 2067, 'comparison dropped': 1151, 'swallowed': 427}, 'HARMLESS': {'check added': 1336, 'variable renamed': 1175}}
