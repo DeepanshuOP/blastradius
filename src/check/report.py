@@ -9,7 +9,8 @@ from src.check.runner import SUITE, Outcome
 
 SHOWN = 20        # names per section before "and N more"; --json always has all of them
 _TITLES = {d.BROKEN: "BROKEN BY THIS CHANGE", d.ALREADY: "ALREADY BROKEN", d.UNRELIABLE: "UNRELIABLE",
-           d.REMOVED: "TESTS REMOVED OR SKIPPED", d.CANNOT_TELL: "COULD NOT TELL"}
+           d.REMOVED: "TESTS REMOVED OR SKIPPED", d.CANNOT_TELL: "COULD NOT TELL",
+           d.EDITED: "PASSES ONLY BECAUSE THE TEST WAS EDITED", d.EDIT_UNCLEAR: "CAN'T TELL WHETHER THE EDIT HID A BREAK"}
 
 
 def name_cases(decision: d.Decision) -> None:
@@ -43,12 +44,6 @@ def _names(c: d.Case) -> tuple[str, ...]:
     return parts[-1] + bracket + tail, "::".join(parts[1:]) + bracket + tail, c.id.rpartition("/")[2] if "/" not in tail else c.id, c.id
 
 
-def _join(names: list[str]) -> str:
-    if len(names) > 6:
-        names = names[:5] + [f"{len(names) - 5} more"]
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-
-
 def _still_failing(cases: list[d.Case]) -> str:
     """How many of the tests that failed before fail now too; those removed or skipped since, and subtests, are not counted."""
     kinds = Counter("test file" if c.kind == "file" else "test" for c in cases
@@ -65,10 +60,15 @@ def summary(outcome: Outcome) -> str:
     dec = outcome.decision
     if dec.verdict == d.NOT_READY:
         fix, back = ([c.name for c in dec.lists[k]] for k in (d.BROKEN, d.REMOVED))
-        parts = [f"Fix {_join(fix)}"] if fix else []
+        parts = [f"Fix {d.join(fix)}"] if fix else []
         if back:
-            parts.append(("restore " if fix else "Restore ") + _join(back))
+            parts.append(("restore " if fix else "Restore ") + d.join(back))
         return (", and " if len(fix) > 1 or len(back) > 1 else " and ").join(parts) + "."
+    if dec.verdict == d.NEEDS_A_LOOK:
+        names = list(dict.fromkeys(name for k in (d.EDITED, d.EDIT_UNCLEAR) for c in dec.lists[k]
+                                   for name in c.edited_files or ["the edited tests" if c.kind == "suite" else c.name]))
+        many = len(names) > 1 or names[0] == "the edited tests"
+        return f"Someone should confirm that {d.join(names)} {'were' if many else 'was'} meant to change."
     if dec.verdict == d.COULD_NOT_CHECK:
         return dec.reasons[0] if dec.reasons else "There was no clear answer."
     if dec.verdict == d.NO_TESTS:
@@ -94,12 +94,12 @@ def as_text(outcome: Outcome) -> str:
             lines += [f"  {c.name:<{min(width, 60)}}   {c.note}" for c in cases[:SHOWN]]
             if len(cases) > SHOWN:
                 lines.append(f"  and {len(cases) - SHOWN} more (see --json)")
-    if outcome.edited:
-        lines.append(f"TESTS EDITED BY THIS CHANGE ({len(outcome.edited)})")
-        lines += [f"  {p}" for p in outcome.edited[:SHOWN]]
-        if len(outcome.edited) > SHOWN:
-            lines.append(f"  and {len(outcome.edited) - SHOWN} more (see --json)")
-        lines.append("  BlastRadius can't tell whether these were weakened.")
+    if outcome.edits:
+        lines.append(f"TESTS EDITED BY THIS CHANGE ({len(outcome.edits)})")
+        width = max(len(e["file"]) for e in outcome.edits[:SHOWN])
+        lines += [f"  {e['file']:<{min(width, 60)}}   {e['note']}" for e in outcome.edits[:SHOWN]]
+        if len(outcome.edits) > SHOWN:
+            lines.append(f"  and {len(outcome.edits) - SHOWN} more (see --json)")
     more = dec.reasons[1:] if dec.verdict == d.COULD_NOT_CHECK else dec.reasons
     if outcome.notices or more:
         lines.append("NOTE")
@@ -108,7 +108,8 @@ def as_text(outcome: Outcome) -> str:
     return "\n".join(lines)
 
 
-# Schema 1: every word that can stand in before[] and now[], one word per run. A new word needs a new schema number.
+SCHEMA = 2
+# Every word that can stand in before[], now[] and old_test_now[], one word per run. A new word needs a new schema number.
 OUTCOMES = {
     d.PASS: "the test passed",
     d.FAIL: "the test failed, or its file or the whole test suite could not be loaded",
@@ -123,23 +124,24 @@ OUTCOMES = {
 
 
 def as_json(outcome: Outcome) -> dict:
-    """The report agents read (schema 1). The words in ``before`` and ``now`` are those of ``OUTCOMES``.
+    """The report agents read (schema 2). The words in ``before`` and ``now`` are those of ``OUTCOMES``.
 
     Raises:
-        ValueError: A test has an outcome that schema 1 does not know.
+        ValueError: A test has an outcome that the schema does not know.
     """
     dec, cmp = outcome.decision, outcome.cmp
-    unknown = {word for k in d.LISTS for c in dec.lists[k] for word in (*c.before, *c.now)} - OUTCOMES.keys()
+    unknown = {word for k in d.LISTS for c in dec.lists[k] for word in (*c.before, *c.now, *c.old_test)} - OUTCOMES.keys()
     if unknown:
-        raise ValueError(f"outcomes that are not part of schema 1: {', '.join(sorted(unknown))}")
+        raise ValueError(f"outcomes that are not part of schema {SCHEMA}: {', '.join(sorted(unknown))}")
     return {
-        "schema": 1, "verdict": dec.verdict, "exit_code": dec.exit_code, "summary": summary(outcome),
+        "schema": SCHEMA, "verdict": dec.verdict, "exit_code": dec.exit_code, "summary": summary(outcome),
         "compared_with": {"commit": cmp.base, "why": cmp.why} if cmp else None,
         "project": str(cmp.top) if cmp else None, "python": outcome.python,
         "changed_files": sorted(cmp.changed) if cmp else [],
-        **{k: [{"id": c.id, "name": c.name, "before": list(c.before), "now": list(c.now), "message": c.message,
-                "note": c.note} for c in dec.lists[k]] for k in d.LISTS},
-        "edited_tests": outcome.edited, "notices": outcome.notices, "reasons": dec.reasons,
+        **{k: [{"id": c.id, "name": c.name, "before": list(c.before), "now": list(c.now),
+                "old_test_now": list(c.old_test), "message": c.message, "note": c.note} for c in dec.lists[k]] for k in d.LISTS},
+        "edited_tests": [e["file"] for e in outcome.edits], "test_edits": outcome.edits,
+        "moved_tests": [{"from": old, "to": new} for new, old in sorted(cmp.moved.items())] if cmp else [], "notices": outcome.notices, "reasons": dec.reasons,
     }
 
 

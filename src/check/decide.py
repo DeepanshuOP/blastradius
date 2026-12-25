@@ -1,8 +1,9 @@
 """The rules: test results in, plain answers out. Pure functions, no files, no processes.
 
 Every test has the states of its runs on the old code and on the new code. ``classify`` maps any combination to one
-result; whatever the table does not name is ``cannot_tell``, never dropped. The table is written out by hand in
-``tests/fixtures/check/decide_table.json``.
+result; whatever the table does not name is ``cannot_tell``, never dropped. ``classify_edit`` then looks at tests that
+pass now and asks whether their old version passes on the new code as well. Both tables are written out by hand in
+``tests/fixtures/check/`` (``decide_table.json``, ``edited_table.json``).
 """
 
 from __future__ import annotations
@@ -21,11 +22,13 @@ STATES = (PASS, FAIL, SKIP, XFAIL, XPASS, GONE, RERUN, BLOCKED, UNFINISHED)
 # Results.
 BROKEN, ALREADY, UNRELIABLE, REMOVED = "broken", "already_broken", "unreliable", "removed_or_skipped"
 CANNOT_TELL, FIXED, OK = "cannot_tell", "fixed", "-"
-LISTS = (BROKEN, ALREADY, UNRELIABLE, REMOVED, CANNOT_TELL, FIXED)
+EDITED, EDIT_UNCLEAR = "passes_only_because_edited", "edit_cannot_tell"
+LISTS = (BROKEN, ALREADY, UNRELIABLE, REMOVED, CANNOT_TELL, FIXED, EDITED, EDIT_UNCLEAR)
 
 # Verdicts and their exit codes. 1 and 2 are left out: Python uses them for a crash and for bad arguments.
 CHECKED, NOT_READY, NO_TESTS, COULD_NOT_CHECK = "CHECKED", "NOT_READY", "NO_TESTS", "COULD_NOT_CHECK"
-EXIT_CODES = {CHECKED: 0, NOT_READY: 3, NO_TESTS: 4, COULD_NOT_CHECK: 5}
+NEEDS_A_LOOK = "NEEDS_A_LOOK"
+EXIT_CODES = {CHECKED: 0, NOT_READY: 3, NO_TESTS: 4, COULD_NOT_CHECK: 5, NEEDS_A_LOOK: 6}
 
 _NOW = ("pass", "fail", "mixed", "skip", "xfail", "gone", "unclear")
 _TABLE = {
@@ -67,6 +70,22 @@ def classify(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, bool]:
     return result, result == CANNOT_TELL or (result == UNRELIABLE and (b, n) in _MAY_BE_THE_CHANGE)
 
 
+def classify_edit(before: tuple[str, ...], now: tuple[str, ...], old_test: tuple[str, ...]) -> str:
+    """Whether a test that passes now does so only because it was edited.
+
+    Args:
+        before: States of the old test on the old code.
+        now: States of the new test on the new code.
+        old_test: States of the old test on the new code; empty when that was not tried.
+    """
+    b, fails = side(before), old_test and side(old_test) in (FAIL, XFAIL)
+    if not old_test or side(now) != PASS or side(old_test) == PASS or b in (SKIP, GONE):
+        return OK
+    if b not in (PASS, FAIL, XFAIL):
+        return EDIT_UNCLEAR if fails else OK          # unsteady before; now it never passes
+    return EDITED if fails and min(len(before), len(now), len(old_test)) >= RUNS else EDIT_UNCLEAR
+
+
 @dataclass
 class Case:
     """One test (or a test file that has to load, or the whole suite) with its runs on both sides."""
@@ -84,6 +103,9 @@ class Case:
     name: str = ""
     note: str = ""
     result: str = OK
+    old_test: tuple[str, ...] = ()    # the old version of the test on the new code
+    old_message: str = ""             # what it said there
+    edited_files: tuple[str, ...] = ()      # the edited files that make the difference, when the test's own file is not one
 
 
 @dataclass
@@ -155,6 +177,34 @@ def _note(c: Case, blocks: bool, commit: str) -> str:
     return text + (f"; {c.extra}" if c.extra else "")
 
 
+def join(names: list[str]) -> str:
+    """Names as words; from seven on only the first five and how many more."""
+    if len(names) > 6:
+        names = [*names[:5], f"{len(names) - 5} more"]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _edit_note(c: Case) -> str:
+    o = side(c.old_test)
+    if c.kind == "suite":
+        return f"with their old files, they could not be run on your new code: {c.old_message}"
+    if c.kind == "file" and c.result == EDIT_UNCLEAR:
+        return c.old_message
+    if c.result == EDITED:
+        text = f"fails on your new code with the change to {join(list(c.edited_files))} undone" if c.edited_files else "the old version fails on your new code"
+        text += ", as it did before" if side(c.before) != PASS else ""
+        return text + (f": {c.old_message}" if c.old_message else "")
+    if BLOCKED in c.old_test:
+        why = "tried to change files in your real project and was stopped"
+    elif UNFINISHED in c.old_test or min(len(c.before), len(c.now), len(c.old_test)) < RUNS and o in (FAIL, XFAIL):
+        why = "could not be run three times on your new code"
+    elif side(c.before) not in (PASS, FAIL, XFAIL):
+        why = "gave no steady answer before, and always fails on your new code"
+    else:
+        why = {SKIP: "was skipped on your new code", GONE: "was not found on your new code"}.get(o, "passes and fails on your new code")
+    return f"the old version {why}"
+
+
 def decide(cases: list[Case], commit: str, *, untrusted: list[str] = (), unfinished: list[str] = (),
            tests_ran: bool = True) -> Decision:
     """Sort the cases into lists and pick the verdict.
@@ -174,7 +224,10 @@ def decide(cases: list[Case], commit: str, *, untrusted: list[str] = (), unfinis
         c.result, blocks = classify(c.before, c.now)
         if c.result == ALREADY and c.doubt:
             c.result, blocks = CANNOT_TELL, True
-        c.note = _note(c, blocks, commit)
+        edit = classify_edit(c.before, c.now, c.old_test) if c.result in (OK, FIXED) else OK
+        if edit != OK:
+            c.result, c.message = edit, c.old_message
+        c.note = _note(c, blocks, commit) if edit == OK else _edit_note(c)
         blocked_verdict |= blocks
         if c.result != OK:
             lists[c.result].append(c)
@@ -185,6 +238,8 @@ def decide(cases: list[Case], commit: str, *, untrusted: list[str] = (), unfinis
         reasons.append("An unreliable test may have been affected by this change.")
     if lists[BROKEN] or lists[REMOVED]:
         verdict = NOT_READY
+    elif lists[EDITED] or lists[EDIT_UNCLEAR]:
+        verdict = NEEDS_A_LOOK
     elif reasons or blocked_verdict:
         verdict = COULD_NOT_CHECK
     elif not tests_ran:

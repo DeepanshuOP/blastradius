@@ -78,6 +78,7 @@ class Comparison:
     changed: dict[str, str] = field(default_factory=dict)    # path -> A | M | D
     uncommitted: list[str] = field(default_factory=list)     # new files that are in no commit yet (untracked or staged)
     notices: list[str] = field(default_factory=list)
+    moved: dict[str, str] = field(default_factory=dict)      # new path -> old path of test files that only moved
 
     @property
     def short(self) -> str:
@@ -179,7 +180,7 @@ def old_text(cmp: Comparison, path: str) -> str | None:
     return git(cmp.top, "show", f"{cmp.base}:{path}")
 
 
-def _new_text(cmp: Comparison, path: str) -> str | None:
+def new_text(cmp: Comparison, path: str) -> str | None:
     try:
         return (cmp.top / path).read_text(encoding="utf-8")
     except OSError:
@@ -220,7 +221,7 @@ def _section(*names: str):
 
 def _differs(cmp: Comparison, path: str, read) -> bool:
     """Whether the part of a file that ``read`` picks out changed. An unreadable file counts as changed."""
-    texts = old_text(cmp, path), _new_text(cmp, path)
+    texts = old_text(cmp, path), new_text(cmp, path)
     try:
         old, new = (read(t or "") for t in texts)
     except (tomllib.TOMLDecodeError, configparser.Error):
@@ -251,23 +252,26 @@ def is_test_file(path: str) -> bool:
     return name == "conftest.py" or name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
+# Files with pytest's settings, and how to read them; None: the whole file is settings.
+PYTEST_SETTINGS = {"pytest.ini": None, ".pytest.ini": None, "pytest.toml": None, ".pytest.toml": None,
+                   "pyproject.toml": lambda t: tomllib.loads(t).get("tool", {}).get("pytest"),
+                   "setup.cfg": _section("tool:pytest"), "tox.ini": _section("pytest")}
+
+
 def edited_tests(cmp: Comparison, collected: set[str]) -> list[str]:
-    """Files that existed before, were changed or deleted, and can make tests weaker.
+    """Files that can make tests weaker and were changed or deleted, or are a new conftest.py or new pytest settings.
 
     Args:
         cmp: The comparison.
         collected: Files pytest found tests in, on either side (catches unusual names).
     """
-    settings = {"pytest.ini": None, ".pytest.ini": None, "pytest.toml": None, ".pytest.toml": None,
-                "pyproject.toml": lambda t: tomllib.loads(t).get("tool", {}).get("pytest"),
-                "setup.cfg": _section("tool:pytest"), "tox.ini": _section("pytest")}
     found = []
     for path, status in cmp.changed.items():
-        if status == "A":
-            continue
         p = PurePosixPath(path)
-        if p.name in settings:
-            read = settings[p.name]
+        if status == "A" and p.name != "conftest.py" and p.name not in PYTEST_SETTINGS or path in cmp.moved.values():
+            continue
+        if p.name in PYTEST_SETTINGS:
+            read = PYTEST_SETTINGS[p.name]
             hit = read is None or _differs(cmp, path, read)
         else:
             hit = path in collected or is_test_file(path) or any(re.fullmatch(r"(.*[_-])?tests?([_-].*)?|testing", d.lower()) for d in p.parts[:-1])
@@ -282,7 +286,7 @@ def unsupported(cmp: Comparison) -> None:
             or (cmp.top / ".gitmodules").exists():
         raise CannotCheck("This project uses git submodules, which are not supported yet.")
     for path in _listed(cmp.top, "--", ".gitattributes", "**/.gitattributes"):
-        if "filter=" in ((_new_text(cmp, path) or "") + (old_text(cmp, path) or "")):
+        if "filter=" in ((new_text(cmp, path) or "") + (old_text(cmp, path) or "")):
             raise CannotCheck("This project uses Git LFS or another git filter, which is not supported yet.")
     compiled = sorted(p for p in cmp.changed if PurePosixPath(p).suffix.lower() in COMPILED)
     if compiled:

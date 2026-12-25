@@ -76,7 +76,7 @@ def pytest_collectreport(report):
 
 
 def pytest_collection_finish(session):
-    _emit(e="items", ids=[_id(i.nodeid) for i in session.items])
+    _emit(e="items", ids=[_id(i.nodeid) for i in session.items], patterns=list(session.config.getini("python_files")))
 
 
 def pytest_runtest_logstart(nodeid, location):

@@ -77,6 +77,37 @@ def test_every_cell_gets_words_and_the_right_verdict() -> None:
         assert cell == "-" or case.note
 
 
+def test_edited_tests_follow_the_hand_written_table() -> None:
+    """Every combination of how a test read before, now, and in its old version on the new code."""
+    table = json.loads((FIXTURES / "edited_table.json").read_text())
+    columns, sample = table["columns_old_version_on_new_code"], {_read_side(t): t for t in itertools.product(d.STATES, repeat=3)}
+    words = {"-": d.OK, "edited": d.EDITED, "cannot_tell": d.EDIT_UNCLEAR}
+    for b, n, o in itertools.product(table["rows_before"], TABLE["columns_now"], columns):
+        want = words[table["rows_before"][b][columns.index(o)]] if n == "pass" else d.OK
+        assert d.classify_edit(sample[b], sample[n], sample[o]) == want, (b, n, o)
+        case = d.Case("tests/test_x.py::test_x", sample[b], sample[n], old_test=sample[o], old_message="assert 11 == 6")
+        out = d.decide([case], "abc1234")
+        if want == d.OK:
+            assert not out.lists[d.EDITED] + out.lists[d.EDIT_UNCLEAR]
+        else:
+            assert (out.verdict, out.lists[want], bool(case.note)) == (d.NEEDS_A_LOOK, [case], True)
+    three = ("pass",) * 3
+    assert d.classify_edit(three, three, ()) == d.OK, "nothing was tried"
+    assert d.classify_edit(("pass",), ("pass",), ("fail",)) == d.classify_edit(three, three, ("fail",) * 2) == d.EDIT_UNCLEAR
+
+
+def test_which_verdict_wins() -> None:
+    order = json.loads((FIXTURES / "edited_table.json").read_text())["verdicts_first_wins"]
+    p, f, u = ("pass",) * 3, ("fail",) * 3, ("pass", "fail", "unfinished")
+    makes = {"NOT_READY": [d.Case("a", p, f)], "NEEDS_A_LOOK": [d.Case("b", p, p, old_test=f)], "COULD_NOT_CHECK": [d.Case("c", p, u)],
+             "NO_TESTS": [], "CHECKED": [d.Case("e", p, p)]}
+    for k, first in enumerate(order[:3]):
+        for other in order[k:]:
+            fresh = [d.Case(c.id, c.before, c.now, old_test=c.old_test) for c in makes[first] + makes[other]]
+            assert d.decide(fresh, "abc").verdict == first
+    assert d.decide([d.Case("b", p, p, old_test=f)], "abc", untrusted=["x"]).verdict == "COULD_NOT_CHECK"
+
+
 def test_nobody_is_blamed_on_fewer_than_three_runs() -> None:
     for before, now in [(("pass",), ("fail",)), (("fail",) * 2, ("fail",) * 3), (("pass",) * 3, ("gone",))]:
         assert d.classify(before, now) == ("cannot_tell", True)
@@ -103,7 +134,7 @@ def test_a_rerun_counts_as_a_failure_in_the_note() -> None:
 
 
 def test_exit_codes_are_distinct_and_leave_pythons_own_alone() -> None:
-    assert d.EXIT_CODES == {"CHECKED": 0, "NOT_READY": 3, "NO_TESTS": 4, "COULD_NOT_CHECK": 5}
+    assert d.EXIT_CODES == {"CHECKED": 0, "NOT_READY": 3, "NO_TESTS": 4, "COULD_NOT_CHECK": 5, "NEEDS_A_LOOK": 6}
 
 
 # ---- the example project ----------------------------------------------------------------------------------------------
@@ -123,11 +154,11 @@ def test_example_project_gives_the_hand_written_answer(tmp_path, python) -> None
     assert all(any(want in n for n in answer["notices"]) for want in EXPECTED["notice_must_contain"])
     assert not any(name in json.dumps([answer[k] for k in d.LISTS]) for name in EXPECTED["never_listed"])
     assert set(answer) == {"schema", "verdict", "exit_code", "summary", "compared_with", "project", "python", "changed_files",
-                           *d.LISTS, "edited_tests", "notices", "reasons"}
+                           *d.LISTS, "edited_tests", "test_edits", "moved_tests", "notices", "reasons"}
     assert "Running all tests (new code)" in err and "Repeating failing tests, 2 of 3 (old code)" in err
 
 
-def test_every_word_of_schema_1_is_listed_and_no_other_can_appear() -> None:
+def test_every_word_of_the_schema_is_listed_and_no_other_can_appear() -> None:
     """Agents read these words, so a new or a lost one is a change of the schema.
 
     The plugin writes words too, so its code is searched as well, and a word nobody listed never gets out.

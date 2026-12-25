@@ -9,6 +9,8 @@
   "removed_or_skipped": ["test_gift_wrap", "test_refund"],
   "cannot_tell": [],
   "fixed": [],
+  "passes_only_because_edited": [],
+  "edit_cannot_tell": [],
   "edited_tests": ["tests/test_shop.py"],
   "never_listed": ["test_empty_cart", "test_price[usd]", "test_shop_name_comes_from_the_env_file"],
   "notice_must_contain": ["blastradius check --base HEAD~1"]
