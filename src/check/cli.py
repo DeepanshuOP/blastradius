@@ -1,6 +1,6 @@
 """Command line: ``blastradius check``.
 
-Exit codes: 0 CHECKED, 3 NOT READY, 4 NO TESTS, 5 COULD NOT CHECK. 1 and 2 are never an answer (a crash, wrong
+Exit codes: 0 CHECKED, 3 NOT READY, 4 NO TESTS, 5 COULD NOT CHECK, 6 NEEDS A LOOK. 1 and 2 are never an answer (a crash, wrong
 arguments), and a check stopped by a signal ends with 128 + the signal's number.
 """
 
@@ -40,7 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check", help="run the tests on the old and the new code and compare them",
                        description="Runs your tests on the old and the new code, in temporary copies, and compares them. "
                                    "Your files and your git history are not changed.",
-                       epilog="Exit codes: 0 CHECKED, 3 NOT READY, 4 NO TESTS, 5 COULD NOT CHECK.")
+                       epilog="Exit codes: 0 CHECKED, 3 NOT READY, 4 NO TESTS, 5 COULD NOT CHECK, 6 NEEDS A LOOK.")
     p.add_argument("--json", action="store_true", help="print the answer as JSON")
     p.add_argument("--base", metavar="COMMIT", help="compare with this commit")
     p.add_argument("--python", metavar="PATH", help="the Python your project uses")

@@ -1,0 +1,23 @@
+Second score of `blastradius check`, after the fixes that followed the third review. Written by scripts/check_exam.py, 2026-12-25.
+Commit tested: e345a26662adc44e600a1a81ca10b377fa328021
+Full answers: check_exam_second_score.jsonl, sha256 93ef6e7f332ecea3c8f8f0a2731c470a71c4df109a5c92d46a47b3da00df0d29
+Every mark and every list of tests is the same as in the first score.
+
+The cases ran in 8 processes side by side, so the times can't be compared with the first score's.
+One row says "untouched": false (shopcart-NEGATE_COND-00, OLD). The command did not cause it. Another copy of the same project was
+being set up at that moment, and git hard-links object files between copies on one disk, so their file times changed. Run again on
+its own, the case left the project untouched.
+What a full score does not prove is listed in check_exam.py.
+
+project       mode   cases  correct  wrong  could not  usual s  longest s
+shopcart      NEW        7        7      0          0     15.3       18.4
+shopcart      OLD        7        7      0          0     16.4       16.8
+itsdangerous  NEW       22       22      0          0     29.7       72.6
+itsdangerous  OLD       22       22      0          0     33.5       96.7
+markupsafe    NEW       19       19      0          0     14.8       24.7
+markupsafe    OLD       19       19      0          0     15.0       23.4
+click         NEW       22       22      0          0     65.0      584.5
+click         OLD       22       22      0          0     67.0      755.8
+all           NEW       70       70      0          0     27.0      584.5
+all           OLD       70       70      0          0     30.4      755.8
+all           both     140      140      0          0     29.3      755.8

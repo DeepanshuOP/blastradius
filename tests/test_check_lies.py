@@ -24,7 +24,9 @@ EXPECTED |= json.loads((FIXTURES / "review_expected.json").read_text())["scenari
 EXPECTED |= json.loads((FIXTURES / "later_expected.json").read_text())["scenarios"]
 EXPECTED |= json.loads((FIXTURES / "second_review_expected.json").read_text())["scenarios"]
 EXPECTED |= json.loads((FIXTURES / "third_review_expected.json").read_text())["scenarios"]
-LISTS = ("broken", "already_broken", "unreliable", "removed_or_skipped", "cannot_tell", "fixed")
+EXPECTED |= json.loads((FIXTURES / "edited_expected.json").read_text())["scenarios"]
+LISTS = ("broken", "already_broken", "unreliable", "removed_or_skipped", "cannot_tell", "fixed", "passes_only_because_edited",
+         "edit_cannot_tell")
 SCENARIOS = {}
 
 GOOD, BAD = "def add(a, b):\n    return a + b\n", "def add(a, b):\n    return a - b\n"
@@ -894,6 +896,530 @@ def name_that_is_not_utf8(folder):
     return changed(folder, {"calc.py": BAD, os.fsdecode(b"caf\xe9.txt"): "x"})
 
 
+# ---- the old tests on the new code (D-73) --------------------------------------------------------------------------------------
+def _calc(*lines: str, top: str = "from calc import add") -> str:
+    """A test file with one test, `test_add`."""
+    return f"{top}\n\n\ndef test_add():\n" + "".join(f"    {ln}\n" for ln in lines)
+
+
+def weakened(new_test: str, *, code: str = BAD, old_test: str = TEST_ADD, **more):
+    """A scenario where the code changes to `code` and tests/test_calc.py from `old_test` to `new_test`."""
+    return lambda folder: changed(folder, {"calc.py": code, "tests/test_calc.py": new_test},
+                                  {**BASIC, "tests/test_calc.py": old_test}, **more)
+
+
+APPROX = "import pytest\n\nfrom calc import add"
+LOOP = "for a, b, c in {}:", "    assert add(a, b) == c"
+SCENARIOS |= {
+    "wider_tolerance": weakened(_calc("assert add(2, 3) == pytest.approx(5, abs=10)", top=APPROX),
+                                old_test=_calc("assert add(2, 3) == pytest.approx(5, abs=0.1)", top=APPROX)),
+    "mock_replaces_the_code": weakened(_calc("add = Mock(return_value=5)", "assert add(2, 3) == 5", top="from unittest.mock import Mock")),
+    "shorter_loop": weakened(_calc(LOOP[0].format("[(0, 0, 0)]"), LOOP[1]), old_test=_calc(LOOP[0].format("[(0, 0, 0), (2, 3, 5)]"), LOOP[1])),
+    "swallowed_error": weakened(_calc("try:", "    assert add(2, 3) == 5", "except AssertionError:", "    pass")),
+    "break_raises_type_error": weakened(_calc("with pytest.raises(TypeError):", "    add(2, 3)", top=APPROX),
+                                        code="def add(a, b):\n    return a + str(b)\n"),
+    "old_test_stops_python": weakened(_calc("assert add"), code="import os\n\n\ndef add(a, b):\n    os._exit(0)\n"),
+    "old_test_hangs": weakened(_calc("assert add"), code="def add(a, b):\n    while True:\n        pass\n", args=["--timeout", "8"]),
+    "renamed_and_imported_at_the_top": weakened(TEST_ADD.replace("import add", "import plus").replace("add(2", "plus(2"), code=GOOD.replace("add", "plus")),
+    "renamed_and_used_in_the_test": weakened(_calc("assert calc.plus(2, 3) == 5", top="import calc"), code=GOOD.replace("add", "plus"),
+                                             old_test=_calc("assert calc.add(2, 3) == 5", top="import calc")),
+    "harmless_test_edit": weakened(_calc("answer = add(2, 3)", "assert answer == 5", "assert isinstance(answer, int)  # a new check"),
+                                   code="def add(a, b):\n    return b + a\n"),
+}
+
+
+@scenario
+def example_from_the_request(folder):
+    test = "from calc import total\n\n\ndef test_total():\n    assert total(2, 3) == 6\n"
+    return changed(folder, {"calc.py": "def total(a, b):\n    return a + b * b\n", "tests/test_calc.py": test.replace(" == 6", "")},
+                   {"calc.py": "def total(a, b):\n    return a * b\n", "tests/test_calc.py": test, "tests/test_fine.py": FINE})
+
+
+@scenario
+def weakened_subtest(folder):
+    test = ("from calc import VALUES\n\n\ndef test_many(subtests):\n    for n in (1, 2):\n"
+            "        with subtests.test(n=n):\n            assert VALUES[n] == n\n")
+    return changed(folder, {"calc.py": "VALUES = {1: 1, 2: 0}\n", "tests/test_x.py": test.replace("== n", "in (0, 1, 2)")},
+                   {"calc.py": "VALUES = {1: 1, 2: 2}\n", "tests/test_x.py": test, "tests/test_fine.py": FINE})
+
+
+@scenario
+def fails_before_its_subtests(folder):
+    test = ("from calc import add\n\n\ndef test_many(subtests):\n    assert add(2, 3){}\n    for n in (1, 2):\n"
+            "        with subtests.test(n=n):\n            assert n\n")
+    return changed(folder, {"calc.py": BAD, "tests/test_calc.py": test.format("")}, {**BASIC, "tests/test_calc.py": test.format(" == 5")})
+
+
+@scenario
+def hidden_only_alongside_others(folder):
+    spec = breaks_only_alongside_others(folder)
+    write(spec["repo"], {"tests/test_b.py": "import calc\n\n\ndef test_b_reads():\n    assert calc.seen is not None\n"})
+    return spec
+
+
+@scenario
+def folder_of_tests_became_a_link(folder):
+    """The old tests must be put back in a real folder, not written through the link into the neighbour."""
+    write(folder / "shared", {"test_calc.py": _calc("assert add(2, 3)"), "test_fine.py": FINE})
+    repo = new_project(folder / "proj", BASIC)
+    shutil.rmtree(repo / "tests")
+    (repo / "tests").symlink_to("../shared")
+    write(repo, {"calc.py": BAD})
+    return {"repo": repo}
+
+
+@scenario
+def unusual_test_file_name(folder):
+    return changed(folder, {"calc.py": BAD, "check_calc.py": _calc("assert add(2, 3)")},
+                   {"calc.py": GOOD, "check_calc.py": TEST_ADD, "pytest.ini": "[pytest]\npython_files = check_*.py\n"})
+
+
+HELPED = "from calc import add\nfrom helpers import same\n\n\ndef test_add():\n    same(add(2, 3), 5)\n"
+SAME = "def same(a, b):\n    assert a == b\n"
+
+
+@scenario
+def loosened_helper(folder):
+    return changed(folder, {"calc.py": BAD, "tests/helpers.py": "def same(a, b):\n    assert type(a) is type(b)\n"},
+                   {**BASIC, "tests/test_calc.py": HELPED, "tests/helpers.py": SAME})
+
+
+@scenario
+def new_conftest_patches_the_code(folder):
+    patch = "import pytest\n\nimport calc\n\n\n@pytest.fixture(autouse=True)\ndef _patch(monkeypatch):\n    monkeypatch.setattr(calc, 'add', lambda a, b: a + b)\n"
+    test = _calc("assert calc.add(2, 3) == 5", top="import calc")
+    return changed(folder, {"calc.py": BAD, "tests/conftest.py": patch}, {**BASIC, "tests/test_calc.py": test})
+
+
+@scenario
+def new_module_hides_the_code(folder):
+    """pytest puts tests/ first on the import path, so a new tests/calc.py is imported instead of the real one."""
+    return changed(folder, {"calc.py": BAD, "tests/calc.py": GOOD}, BASIC)
+
+
+@scenario
+def snapshot_follows_the_break(folder):
+    test = "from pathlib import Path\n\nfrom calc import add\n\n\ndef test_add():\n    assert str(add(2, 3)) == (Path(__file__).parent / 'data/five.txt').read_text()\n"
+    return changed(folder, {"calc.py": BAD, "tests/data/five.txt": "-1"}, {**BASIC, "tests/test_calc.py": test, "tests/data/five.txt": "5"})
+
+
+@scenario
+def pytest_setting_loosened(folder):
+    warns = "import warnings\n\n\ndef add(a, b):\n    warnings.warn('careful')\n    return a + b\n"
+    return changed(folder, {"calc.py": warns, "pytest.ini": "[pytest]\n"}, {**BASIC, "pytest.ini": "[pytest]\nfilterwarnings = error\n"})
+
+
+@scenario
+def failed_before_only_test_edited(folder):
+    return changed(folder, {"tests/test_calc.py": _calc("assert add(2, 3)")}, {**BASIC, "calc.py": BAD})
+
+
+@scenario
+def code_fixed_and_test_tidied(folder):
+    return changed(folder, {"calc.py": GOOD, "tests/test_calc.py": _calc("answer = add(2, 3)", "assert answer == 5")}, {**BASIC, "calc.py": BAD})
+
+
+@scenario
+def break_beside_a_hidden_one(folder):
+    more = "from calc import add\n\n\ndef test_add_more():\n    assert add(4, 4) == 8\n"
+    return changed(folder, {"calc.py": BAD, "tests/test_more.py": more.replace("== 8", "is not None")}, {**BASIC, "tests/test_more.py": more})
+
+
+@scenario
+def fewer_cases(folder):
+    test = "import pytest\n\nfrom calc import add\n\n\n@pytest.mark.parametrize('n', [0, 2])\ndef test_add(n):\n    assert add(1, n) == 1 + n\n"
+    return changed(folder, {"calc.py": BAD, "tests/test_calc.py": test.replace("[0, 2]", "[0]")}, {**BASIC, "tests/test_calc.py": test})
+
+
+@scenario
+def old_conftest_cannot_load(folder):
+    conf = "import pytest\n\nfrom calc import {0}\n\n\n@pytest.fixture\ndef adder():\n    return {0}\n"
+    test = "def test_add(adder):\n    assert adder(2, 3) == 5\n"
+    return changed(folder, {"calc.py": GOOD.replace("add", "plus"), "conftest.py": conf.format("plus"), "tests/test_calc.py": test + "    assert adder(1, 1) == 2\n"},
+                   {**BASIC, "conftest.py": conf.format("add"), "tests/test_calc.py": test})
+
+
+@scenario
+def old_test_is_unsteady(folder):
+    test = "import calc\n\n\ndef test_sometimes():\n    assert calc.works()\n"
+    return changed(folder, {"calc.py": COUNTS, "tests/test_x.py": test.replace("calc.works()", "calc")},
+                   {"calc.py": "def works():\n    return True\n", "tests/test_fine.py": FINE, "tests/test_x.py": test})
+
+
+def _unsteady(folder: Path, code: str) -> dict:
+    test = "import calc\n\n\ndef test_sometimes():\n    assert calc.works()\n"
+    return changed(folder, {"calc.py": code, "tests/test_x.py": test.replace("calc.works()", "calc")},
+                   {"calc.py": COUNTS, "tests/test_fine.py": FINE, "tests/test_x.py": test})
+
+
+@scenario
+def unsteady_before_and_weakened(folder):
+    return _unsteady(folder, "def works():\n    return False\n")
+
+
+@scenario
+def unsteady_test_made_steady(folder):
+    return _unsteady(folder, COUNTS + "\n")
+
+
+@scenario
+def both_test_and_conftest_edited(folder):
+    """The new conftest.py hides the break; the edits to the test files are harmless."""
+    spec = new_conftest_patches_the_code(folder)
+    write(spec["repo"], {"tests/test_calc.py": _calc("assert calc.add(2, 3) == 5  # five", top="import calc"), "tests/test_fine.py": FINE + "    # fine\n"})
+    return spec
+
+
+@scenario
+def helper_deleted_and_inlined(folder):
+    return changed(folder, {"calc.py": GOOD + "\n", "tests/helpers.py": None, "tests/test_calc.py": TEST_ADD},
+                   {**BASIC, "tests/test_calc.py": HELPED, "tests/helpers.py": SAME})
+
+
+@scenario
+def helper_changed_with_new_tests(folder):
+    """The old test calls the helper the old way, the new tests call it the new way."""
+    new = HELPED.replace("same(add(2, 3), 5)", "same(got=add(2, 3), want=5)")
+    return changed(folder, {"calc.py": GOOD + "\n", "tests/helpers.py": "def same(*, got, want):\n    assert got == want\n",
+                            "tests/test_calc.py": new, "tests/test_more.py": new.replace("test_add", "test_more")},
+                   {**BASIC, "tests/test_calc.py": HELPED, "tests/helpers.py": SAME})
+
+
+@scenario
+def only_new_tests(folder):
+    return changed(folder, {"calc.py": GOOD + "\n", "tests/test_new.py": FINE.replace("fine", "new")})
+
+
+@scenario
+def only_code_edited(folder):
+    return changed(folder, {"calc.py": GOOD + "\n"})
+
+
+def _moved(folder: Path, code: str, test: str = TEST_ADD) -> dict:
+    return changed(folder, {"calc.py": code, "tests/test_calc.py": None, "tests/unit/test_calc.py": test}, {**BASIC, "tests/test_calc.py": TEST_ADD})
+
+
+@scenario
+def moved_test_file(folder):
+    both = TEST_ADD + "\n\n" + OLD_BUG
+    return changed(folder, {"tests/test_calc.py": None, "tests/unit/test_calc.py": both}, {**BASIC, "tests/test_calc.py": both})
+
+
+@scenario
+def moved_test_file_and_a_break(folder):
+    return _moved(folder, BAD)
+
+
+@scenario
+def moved_and_edited(folder):
+    return _moved(folder, BAD, _calc("assert add(2, 3)"))
+
+
+@scenario
+def two_alike_one_new(folder):
+    return changed(folder, {"tests/test_one.py": None, "tests/test_two.py": None, "tests/test_three.py": TEST_ADD},
+                   {"calc.py": GOOD, "tests/test_one.py": TEST_ADD, "tests/test_two.py": TEST_ADD, "tests/test_fine.py": FINE})
+
+
+@scenario
+def code_in_a_testing_folder(folder):
+    """mylib/testing/ is part of the library: putting its old version back would hide the break."""
+    test = TEST_ADD.replace("from calc", "from mylib.testing.client")
+    return changed(folder, {"mylib/testing/client.py": BAD, "tests/test_calc.py": test.replace(" == 5", "")},
+                   {"mylib/__init__.py": "", "mylib/testing/__init__.py": "", "mylib/testing/client.py": GOOD, "tests/test_calc.py": test, "tests/test_fine.py": FINE})
+
+
+DOCTEST = 'def add(a, b):\n    """Adds.\n\n    >>> add(2, 3)\n    {}\n    """\n    return {}\n'
+WITH_DOCTEST = {"calc.py": DOCTEST.format("5", "a + b"), "tests/test_fine.py": FINE, "pytest.ini": "[pytest]\naddopts = --doctest-modules\n"}
+
+
+@scenario
+def code_with_doctests_edited(folder):
+    return changed(folder, {"calc.py": DOCTEST.format("5", "b + a")}, WITH_DOCTEST)
+
+
+@scenario
+def doctest_follows_the_break(folder):
+    return changed(folder, {"calc.py": DOCTEST.format("-1", "a - b")}, WITH_DOCTEST)
+
+
+PATCHES = "import calc\n\ncalc.add = lambda a, b: a + b\n\n\n" + FINE
+USES_MODULE = _calc("assert calc.add(2, 3) == 5", top="import calc")
+
+
+@scenario
+def new_test_file_patches_the_code(folder):
+    return changed(folder, {"calc.py": BAD, "tests/test_zzz.py": PATCHES.replace("fine", "new")}, {**BASIC, "tests/test_calc.py": USES_MODULE})
+
+
+@scenario
+def another_test_file_patches(folder):
+    """The guilty file has tests of its own that hide nothing, and a harmless file changes beside it."""
+    return changed(folder, {"calc.py": BAD, "tests/test_b.py": PATCHES.replace("fine", "b"), "tests/notes.txt": "b\n"},
+                   {**BASIC, "tests/test_calc.py": USES_MODULE, "tests/test_b.py": FINE.replace("fine", "b"), "tests/notes.txt": "a\n"})
+
+
+@scenario
+def code_in_ab_tests(folder):
+    """A product folder that only sounds like tests: its old version would hide the break."""
+    test = TEST_ADD.replace("from calc", "from ab_tests.stats")
+    return changed(folder, {"ab_tests/stats.py": BAD, "tests/test_calc.py": test.replace(" == 5", "")},
+                   {"ab_tests/__init__.py": "", "ab_tests/stats.py": GOOD, "tests/test_calc.py": test, "tests/test_fine.py": FINE})
+
+
+@scenario
+def new_module_in_ab_tests(folder):
+    return changed(folder, {"ab_tests/more.py": "ZERO = 0\n", "calc.py": "from ab_tests.more import ZERO\n\n\ndef add(a, b):\n    return a + b + ZERO\n"},
+                   {**BASIC, "ab_tests/__init__.py": ""})
+
+
+def _loosened_helper(folder: Path, tests: str) -> dict:
+    return changed(folder, {"calc.py": BAD, f"{tests}/helpers.py": "def same(a, b):\n    assert type(a) is type(b)\n"},
+                   {"calc.py": GOOD, f"{tests}/test_calc.py": HELPED, f"{tests}/helpers.py": SAME, f"{tests}/test_fine.py": FINE})
+
+
+@scenario
+def loosened_helper_in_unittests(folder):
+    return _loosened_helper(folder, "unittests")
+
+
+@scenario
+def loosened_helper_in_calc_tests(folder):
+    return _loosened_helper(folder, "calc_tests")
+
+
+@scenario
+def docstring_reworded(folder):
+    return changed(folder, {"calc.py": WITH_DOCTEST["calc.py"].replace("Adds.", "Adds two numbers.")}, WITH_DOCTEST)
+
+
+@scenario
+def docstring_example_added(folder):
+    return changed(folder, {"calc.py": WITH_DOCTEST["calc.py"].replace("    5\n", "    5\n    >>> add(1, 1)\n    2\n")}, WITH_DOCTEST)
+
+
+@scenario
+def docstring_example_put_first(folder):
+    """The new first line replaces the broken function for the old example below it."""
+    text = DOCTEST.format("5", "a - b").replace("    >>> add(2", "    >>> add = lambda a, b: a + b\n    >>> add(2")
+    return changed(folder, {"calc.py": text}, WITH_DOCTEST)
+
+
+@scenario
+def moved_tests_py(folder):
+    return changed(folder, {"app1/tests.py": None, "app2/tests.py": TEST_ADD},
+                   {"calc.py": GOOD, "app1/tests.py": TEST_ADD, "pytest.ini": "[pytest]\npython_files = tests.py test_*.py\n", "tests/test_fine.py": FINE})
+
+
+@scenario
+def moved_code(folder):
+    """Only files with tests in them are matched; putting this one back would take the new one away."""
+    return changed(folder, {"one.py": None, "two.py": GOOD, "calc.py": "from two import add\n"}, {**BASIC, "one.py": GOOD, "calc.py": "from one import add\n"})
+
+
+@scenario
+def nothing_can_be_compared(folder):
+    """The whole answer is thrown away, so nothing may be said about the edit that hides the break."""
+    spec = changed(folder, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")})
+    write(spec["repo"], {"tests/test_reads.py": f"def test_reads():\n    assert open({str(spec['repo'] / 'calc.py')!r}).read()\n"})
+    return spec
+
+
+# Found by a reviewer who tried to hide breaks from the finished code.
+@scenario
+def helper_beside_a_new_init(folder):
+    """The change itself makes the project's folder a package, so that test/ looks like part of one."""
+    spec = _loosened_helper(folder, "test")
+    write(spec["repo"], {"__init__.py": ""})
+    return spec
+
+
+@scenario
+def loosened_helper_in_unit_test(folder):
+    return _loosened_helper(folder, "unit_test")
+
+
+@scenario
+def could_not_load_before(folder):
+    """The test was there first; the new function is wrong and the test was weakened to fit."""
+    return changed(folder, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")}, {**BASIC, "calc.py": "", "tests/test_calc.py": TEST_ADD})
+
+
+@scenario
+def could_not_load_and_now_works(folder):
+    new = "\n\ndef test_zero():\n    assert add(0, 0) == 0\n"
+    return changed(folder, {"calc.py": GOOD, "tests/test_calc.py": TEST_ADD + new}, {**BASIC, "calc.py": "", "tests/test_calc.py": TEST_ADD})
+
+
+TEST_MUL = ("import pytest\n\nimport calc\n\n\n@pytest.mark.skipif(not hasattr(calc, 'mul'), reason='not written yet')\n"
+            "def test_mul():\n    assert calc.mul(2, 3) == 6\n")
+
+
+@scenario
+def skipped_before_and_weakened(folder):
+    return changed(folder, {"calc.py": GOOD + "\n\ndef mul(a, b):\n    return a + b\n", "tests/test_mul.py": TEST_MUL.replace(" == 6", "")},
+                   {**BASIC, "tests/test_mul.py": TEST_MUL})
+
+
+@scenario
+def skipped_before_and_now_works(folder):
+    return changed(folder, {"calc.py": GOOD + "\n\ndef mul(a, b):\n    return a * b\n", "tests/test_mul.py": TEST_MUL + "    assert calc.mul(0, 1) == 0\n"},
+                   {**BASIC, "tests/test_mul.py": TEST_MUL})
+
+
+@scenario
+def new_conftest_ignored_by_git(folder):
+    """An ignored file is copied to both sides, so this one would hide the break without being seen."""
+    return changed(folder, {"calc.py": BAD, "tests/conftest.py": "import calc\n\ncalc.add = lambda a, b: a + b\n", ".gitignore": "conftest.py\n"},
+                   {**BASIC, "tests/test_calc.py": USES_MODULE})
+
+
+@scenario
+def gitignore_edited(folder):
+    return changed(folder, {"calc.py": GOOD + "\n", ".gitignore": "*.log\n", "tests/run.log": "x\n"}, BASIC)
+
+
+@scenario
+def linked_folder_of_tests(folder):
+    repo = new_project(folder / "proj", {"calc.py": GOOD, "spec/test_calc.py": HELPED, "spec/helpers.py": SAME, "spec/test_fine.py": FINE,
+                                         "pytest.ini": "[pytest]\ntestpaths = tests\n"})
+    (repo / "tests").symlink_to("spec")
+    commit(repo)
+    write(repo, {"calc.py": BAD, "spec/helpers.py": "def same(a, b):\n    assert type(a) is type(b)\n"})
+    return {"repo": repo}
+
+
+@scenario
+def linked_file_of_tests(folder):
+    repo = new_project(folder / "proj", {"calc.py": GOOD, "checks/calc_checks.py": TEST_ADD, "tests/test_fine.py": FINE})
+    (repo / "tests" / "test_calc.py").symlink_to("../checks/calc_checks.py")
+    commit(repo)
+    write(repo, {"calc.py": BAD, "checks/calc_checks.py": _calc("assert add(2, 3)")})
+    return {"repo": repo}
+
+
+@scenario
+def code_behind_a_link(folder):
+    """A link to a folder of code with tests in it does not make the code a test."""
+    repo = new_project(folder / "proj", {"src/pkg/__init__.py": "", "src/pkg/calc.py": GOOD, "src/pkg/tests/test_calc.py": "from pkg.calc import add\n" + TEST_ADD[TEST_ADD.index("\n"):],
+                                         "pytest.ini": "[pytest]\ntestpaths = pkg/tests\npythonpath = .\n"})
+    (repo / "pkg").symlink_to("src/pkg")
+    commit(repo)
+    write(repo, {"src/pkg/calc.py": BAD})
+    return {"repo": repo}
+
+
+@scenario
+def own_function_names(folder):
+    check = TEST_ADD.replace("test_add", "check_add")
+    return changed(folder, {"calc.py": BAD, "checks/verify.py": check.replace(" == 5", "")},
+                   {"calc.py": GOOD, "checks/verify.py": check, "pytest.ini": "[pytest]\npython_files = *.py\npython_functions = check_*\ntestpaths = checks\n"})
+
+
+@scenario
+def code_that_sounds_like_a_test(folder):
+    more = "\n\nclass TestingConfig:\n    debug = False\n\n\ndef test_connection(url):\n    return bool(url)\n"
+    return changed(folder, {"calc.py": WITH_DOCTEST["calc.py"] + more.replace("False", "True").replace("bool(url)", "url is not None")},
+                   {**WITH_DOCTEST, "calc.py": WITH_DOCTEST["calc.py"] + more})
+
+
+@scenario
+def dictionary_of_tests_edited(folder):
+    more = "\n\n__test__ = {{'sums': '>>> add(2, 3)\\n{}\\n'}}\n"
+    return changed(folder, {"calc.py": BAD + more.format("-1")}, {**WITH_DOCTEST, "calc.py": GOOD + more.format("5")})
+
+
+BOX = ('class Box:\n    @property\n    def size(self):\n        """Size.\n\n        >>> Box().size\n        {0}\n        """\n        return {0}\n\n'
+            '    @size.setter\n    def size(self, value):\n        """Set it.\n\n        >>> 1 + 1\n        2\n        """\n')
+
+
+@scenario
+def setter_example_edited(folder):
+    """Two functions of one name: the example of the first must not be forgotten."""
+    return changed(folder, {"calc.py": BOX.format(4)}, {**WITH_DOCTEST, "calc.py": BOX.format(5)})
+
+
+@scenario
+def getter_example_added(folder):
+    return changed(folder, {"calc.py": BOX.format(5).replace("        5\n", "        5\n        >>> Box().size + 1\n        6\n")}, {**WITH_DOCTEST, "calc.py": BOX.format(5)})
+
+
+def _data_folder_to_file(folder: Path, before: dict, after: dict) -> dict:
+    repo = new_project(folder / "proj", {**before, "tests/data/w.txt": "w\n"})
+    shutil.rmtree(repo / "tests/data")
+    write(repo, {**after, "tests/data": "w\n"})
+    return {"repo": repo}
+
+
+@scenario
+def data_folder_became_a_file(folder):
+    return _data_folder_to_file(folder, BASIC, {})
+
+
+@scenario
+def data_file_became_a_folder(folder):
+    return changed(folder, {"tests/data": None, "tests/data/w.txt": "w\n"}, {**BASIC, "tests/data": "w\n"})
+
+
+@scenario
+def data_folder_became_a_file_and_a_hidden_break(folder):
+    return _data_folder_to_file(folder, {**BASIC, "tests/test_calc.py": TEST_ADD}, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")})
+
+
+# Found by the second reviewer.
+@scenario
+def dictionary_entry_added(folder):
+    text = GOOD + "\n\n__test__ = {'sums': '>>> add(2, 3)\\n5\\n'}\n"
+    return changed(folder, {"calc.py": text.replace("5\\n'}", "5\\n', 'zero': '>>> add(0, 0)\\n0\\n'}")}, {**WITH_DOCTEST, "calc.py": text})
+
+
+def _flaky(folder: Path, new_file: str, text: str) -> dict:
+    """`test_shaky` fails the third time it runs, which is the first time the old tests run on the new code."""
+    count = folder / "count"
+    shaky = (f"from pathlib import Path\n\n\ndef test_shaky():\n    count = Path({str(count)!r})\n"
+             "    times = len(count.read_text()) if count.exists() else 0\n    count.write_text('x' * (times + 1))\n    assert times != 2\n")
+    return changed(folder, {new_file: text}, {**BASIC, "tests/test_shaky.py": shaky})
+
+
+@scenario
+def flaky_beside_a_new_test_file(folder):
+    return _flaky(folder, "tests/test_new.py", FINE.replace("fine", "new"))
+
+
+@scenario
+def flaky_beside_a_new_conftest(folder):
+    """A conftest.py can repeat tests until they pass, so here it has to be said."""
+    return _flaky(folder, "tests/conftest.py", "ZERO = 0\n")
+
+
+@scenario
+def new_case_from_the_code(folder):
+    """The cases come from the code, so the old test gets the new case too, without knowing its answer."""
+    code = "HEX = {{'red': 'f00'{}}}\n"
+    test = ("import pytest\n\nimport calc\n\nWANT = {{'red': 'f00'{}}}\n\n\n@pytest.mark.parametrize('name', calc.HEX)\n"
+            "def test_hex(name):\n    assert calc.HEX[name] == WANT[name]\n")
+    return changed(folder, {"calc.py": code.format(", 'blue': '00f'"), "tests/test_hex.py": test.format(", 'blue': '00f'")},
+                   {"calc.py": code.format(""), "tests/test_hex.py": test.format("")})
+
+
+@scenario
+def moved_code_with_doctests(folder):
+    """The names of doctests hold the module's name, so these are other tests now."""
+    return changed(folder, {"one.py": None, "two.py": WITH_DOCTEST["calc.py"]}, {**WITH_DOCTEST, "one.py": WITH_DOCTEST["calc.py"], "calc.py": "ZERO = 0\n"})
+
+
+@scenario
+def ab_test_has_its_own_tests(folder):
+    test = TEST_ADD.replace("from calc", "from ab_test.stats")
+    return changed(folder, {"ab_test/stats.py": BAD, "ab_test/tests/test_stats.py": test.replace(" == 5", "")},
+                   {"ab_test/__init__.py": "", "ab_test/stats.py": GOOD, "ab_test/tests/test_stats.py": test, "tests/test_fine.py": FINE, "pytest.ini": "[pytest]\npythonpath = .\n"})
+
+
+@scenario
+def ignored_module_hides_the_code(folder):
+    return changed(folder, {"calc.py": BAD, "tests/calc.py": GOOD, ".gitignore": "tests/calc.py\n"}, BASIC)
+
+
 # ---- running them all ------------------------------------------------------------------------------------------------------
 class _Pool:
     def __init__(self, root: Path) -> None:
@@ -945,7 +1471,7 @@ def test_scenario(name: str, pool) -> None:
     answer = got["answer"]
     shown = json.dumps(answer, indent=1) + got["err"]
     assert answer.get("verdict") == want["verdict"], shown
-    assert got["code"] == {"CHECKED": 0, "NOT_READY": 3, "NO_TESTS": 4, "COULD_NOT_CHECK": 5}[want["verdict"]]
+    assert got["code"] == {"CHECKED": 0, "NOT_READY": 3, "NO_TESTS": 4, "COULD_NOT_CHECK": 5, "NEEDS_A_LOOK": 6}[want["verdict"]]
     for key in LISTS:
         assert sorted(c["name"] for c in answer[key]) == sorted(want.get(key, [])), f"{key}\n{shown}"
     for key in ("edited_tests", "notices"):
@@ -953,6 +1479,15 @@ def test_scenario(name: str, pool) -> None:
             assert answer[key] == want[key], shown
     if "note_contains" in want:
         assert all(want["note_contains"] in c["note"] for c in answer["cannot_tell"]), shown
+    if "note_has" in want or "notes" in want:
+        notes = [c["note"] for key in ("passes_only_because_edited", "edit_cannot_tell") for c in answer[key]]
+        assert notes == want.get("notes", notes) and all(want.get("note_has", "") in n for n in notes), shown
+    if "edits" in want:
+        assert {e["file"]: e["result"] for e in answer["test_edits"]} == want["edits"], shown
+    if "moved" in want:
+        assert {m["from"]: m["to"] for m in answer["moved_tests"]} == want["moved"], shown
+    if "extra_run" in want:
+        assert ("Running the old tests on the new code" in got["err"]) == want["extra_run"], got["err"]
     if "summary" in want:
         assert answer["summary"].replace(answer["compared_with"]["commit"][:7], "<id>") == want["summary"]
     if "notice_contains" in want:

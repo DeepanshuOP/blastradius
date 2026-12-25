@@ -14,8 +14,7 @@ TESTS REMOVED OR SKIPPED (2)
   test_gift_wrap        ran before, now removed
   test_refund           ran before, now skipped
 TESTS EDITED BY THIS CHANGE (1)
-  tests/test_shop.py
-  BlastRadius can't tell whether these were weakened.
+  tests/test_shop.py   hid nothing: no test that passes now fails in its old version
 NOTE
   Earlier commits are not included, so a test they broke shows as already broken.
   To include the last commit too: blastradius check --base HEAD~1

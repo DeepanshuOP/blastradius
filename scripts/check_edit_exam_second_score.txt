@@ -1,0 +1,25 @@
+Second score of the edit exam (check_edit_exam.py) for `blastradius check`, after the fixes that followed two reviews, 2026-12-25.
+Commit tested: 6cd7330efc8e665e97f811122d9ece300e45ced3
+Full answers: check_edit_exam_second_score.jsonl, sha256 646d07ac9efbb16ceb677322f55857a882d4ecbc60732a2e7bd2114cd9f303cc
+Rules and exam script are the ones of the first score. Every mark, verdict and list of tests is the same as there; only the
+sentence about harmless edits was reworded.
+
+One process per bug, four bugs at a time, with the project's test suite running beside it for a while, so the times are only a
+rough guide. Read it together with the limits listed in check_edit_exam.py and in D-73.
+
+project       mode       cases  correct  wrong  cannot tell  not prepared  usual s  longest s
+shopcart      WEAK           7        7      0            0             0      9.5       10.7
+shopcart      HARMLESS       7        7      0            0             0      3.5        4.0
+itsdangerous  WEAK          22       22      0            0             0     20.8       24.7
+itsdangerous  HARMLESS      22       22      0            0             0      7.4        7.9
+markupsafe    WEAK          19       19      0            0             0     11.1       14.1
+markupsafe    HARMLESS      19       19      0            0             0      4.3        5.5
+click         WEAK          22       22      0            0             0     48.5      201.0
+click         HARMLESS      22       22      0            0             0     35.6       81.9
+all           WEAK          70       70      0            0             0     19.6      201.0
+all           HARMLESS      70       70      0            0             0      7.2       81.9
+
+Hidden breaks called CHECKED: 0 
+Harmless edits not called CHECKED: 0 
+Projects changed by the check: 0
+Edits made: {'WEAK': {'deleted': 2067, 'comparison dropped': 1151, 'swallowed': 427}, 'HARMLESS': {'check added': 1336, 'variable renamed': 1175}}

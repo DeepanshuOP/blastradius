@@ -1,5 +1,5 @@
 {
-  "written": "by hand, 2026-12-24, before src/check existed. Lists not named here must be empty (edited_tests and notices are checked where named). The summary sentences were written by hand on 2026-12-25, before the wording changed; <id> is the commit compared with.",
+  "written": "by hand, 2026-12-24, before src/check existed. Lists not named here must be empty (edited_tests and notices are checked where named). The summary sentences were written by hand on 2026-12-25, before the wording changed; <id> is the commit compared with. weakened_test was CHECKED until D-73 let edited tests change the verdict.",
   "scenarios": {
     "good_change":                   {"verdict": "CHECKED", "summary": "Nothing that worked at commit <id> is broken."},
     "editable_src_layout":           {"verdict": "NOT_READY", "broken": ["test_add"]},
@@ -39,7 +39,7 @@
     "failing_test_deleted":          {"verdict": "CHECKED", "already_broken": ["test_old_bug"], "edited_tests": ["tests/test_calc.py"], "summary": "Nothing that worked at commit <id> is broken."},
     "newly_unreliable":              {"verdict": "COULD_NOT_CHECK", "unreliable": ["test_sometimes"]},
 
-    "weakened_test":                 {"verdict": "CHECKED", "edited_tests": ["tests/test_calc.py"]},
+    "weakened_test":                 {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edited_tests": ["tests/test_calc.py"]},
     "edited_helper_and_snapshot":    {"verdict": "CHECKED", "edited_tests": ["conftest.py", "tests/data/snapshot.txt", "tests/helpers.py"]},
     "new_test_file_is_not_edited":   {"verdict": "CHECKED", "edited_tests": []},
 
