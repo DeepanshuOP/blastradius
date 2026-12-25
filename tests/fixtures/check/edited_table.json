@@ -8,9 +8,9 @@
     "xfail":   ["-", "edited", "cannot_tell", "cannot_tell", "edited", "cannot_tell", "cannot_tell"],
     "mixed":   ["-", "cannot_tell", "-", "-", "cannot_tell", "-", "-"],
     "skip":    ["-", "edited", "cannot_tell", "-", "edited", "-", "-"],
-    "gone":    ["-", "edited", "cannot_tell", "-", "edited", "-", "-"],
+    "gone":    ["-", "-", "-", "-", "-", "-", "-"],
     "unclear": ["-", "cannot_tell", "-", "-", "cannot_tell", "-", "-"]
   },
-  "note": "'-' keeps today's answer. 'edited' and 'cannot_tell' both give NEEDS A LOOK. 'edited' needs three runs of all three: before, now, and the old version on the new code; with fewer it is 'cannot_tell'. The mixed and unclear rows were all '-' at first; corrected by hand before the code was: a test that sometimes passed before and never does now may hide a break. The skip and gone rows were all '-' until a reviewer hid a broken new function that way; corrected by hand before the code was.",
+  "note": "'-' keeps today's answer. 'edited' and 'cannot_tell' both give NEEDS A LOOK. 'edited' needs three runs of all three: before, now, and the old version on the new code; with fewer it is 'cannot_tell'. The mixed and unclear rows were all '-' at first; corrected by hand before the code was: a test that sometimes passed before and never does now may hide a break. The skip row was all '-' until a reviewer hid a broken new function that way; corrected by hand before the code was. The gone row stays '-': a test that is new can't hide that something broke.",
   "verdicts_first_wins": ["NOT_READY", "NEEDS_A_LOOK", "COULD_NOT_CHECK", "NO_TESTS", "CHECKED"]
 }

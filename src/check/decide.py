@@ -79,11 +79,11 @@ def classify_edit(before: tuple[str, ...], now: tuple[str, ...], old_test: tuple
         old_test: States of the old test on the new code; empty when that was not tried.
     """
     b, fails = side(before), old_test and side(old_test) in (FAIL, XFAIL)
-    if not old_test or side(now) != PASS or side(old_test) == PASS:
+    if not old_test or side(now) != PASS or side(old_test) == PASS or b == GONE:
         return OK
-    if b in (SKIP, GONE) and side(old_test) in (SKIP, GONE, "unclear"):
+    if b == SKIP and side(old_test) in (SKIP, GONE, "unclear"):
         return OK                                     # it never said anything, and says nothing now
-    if b not in (PASS, FAIL, XFAIL, SKIP, GONE):
+    if b not in (PASS, FAIL, XFAIL, SKIP):
         return EDIT_UNCLEAR if fails else OK          # unsteady before; now it never passes
     return EDITED if fails and min(len(before), len(now), len(old_test)) >= RUNS else EDIT_UNCLEAR
 
@@ -200,7 +200,7 @@ def _edit_note(c: Case) -> str:
         why = "tried to change files in your real project and was stopped"
     elif UNFINISHED in c.old_test or min(len(c.before), len(c.now), len(c.old_test)) < RUNS and o in (FAIL, XFAIL):
         why = "could not be run three times on your new code"
-    elif side(c.before) not in (PASS, FAIL, XFAIL, SKIP, GONE):
+    elif side(c.before) not in (PASS, FAIL, XFAIL, SKIP):
         why = "gave no steady answer before, and always fails on your new code"
     else:
         why = {SKIP: "was skipped on your new code", GONE: "was not found on your new code"}.get(o, "passes and fails on your new code")

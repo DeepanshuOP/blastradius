@@ -23,7 +23,8 @@ def _in_tests_folder(copies: pj.Copies, path: str, with_tests: set[str]) -> bool
     """In ``tests/``, in ``unit_tests/``, ``unittests/`` and the like, or in ``test/`` or ``testing/`` outside a package.
 
     Putting back the old version of a file of code would hide a break in it. So ``mylib/testing/``, usually part of the
-    library, counts as code, and so does a folder such as ``ab_tests/`` when pytest found no tests in it.
+    library, counts as code, and so does a folder such as ``ab_tests/`` when pytest found no tests in it, or only in its
+    own ``tests/``.
     """
     for folder in PurePosixPath(path).parents:
         name = folder.name.lower()
@@ -34,9 +35,13 @@ def _in_tests_folder(copies: pj.Copies, path: str, with_tests: set[str]) -> bool
             side = copies.old if (copies.old / folder.parent).is_dir() else copies.new
             if not (side / folder.parent / "__init__.py").exists():
                 return True
-        elif pj.TESTS_FOLDER.fullmatch(name) and any(folder in PurePosixPath(f).parents for f in with_tests):
+        elif pj.TESTS_FOLDER.fullmatch(name) and folder in map(_nearest_tests_folder, with_tests):
             return True
     return False
+
+
+def _nearest_tests_folder(path: str) -> PurePosixPath | None:
+    return next((folder for folder in PurePosixPath(path).parents if pj.TESTS_FOLDER.fullmatch(folder.name.lower())), None)
 
 
 def behind_links(cmp: pj.Comparison, copies: pj.Copies, with_tests: set[str]) -> set[str]:
@@ -55,7 +60,8 @@ def ignored_files(cmp: pj.Comparison, copies: pj.Copies, with_tests: set[str]) -
     if not any(PurePosixPath(p).name == ".gitignore" for p in cmp.changed):
         return []
     folders = {folder for f in with_tests for folder in PurePosixPath(f).parents}
-    return sorted(p for p in copies.ignored if p in with_tests or PurePosixPath(p).name == "conftest.py" and PurePosixPath(p).parent in folders)
+    return sorted(p for p in copies.ignored if p in with_tests or PurePosixPath(p).name == "conftest.py" and PurePosixPath(p).parent in folders
+                  or p.endswith(".py") and _in_tests_folder(copies, p, with_tests))
 
 
 def _tests_in_code(text: str, names: set[str]) -> dict[str, list]:
@@ -64,7 +70,9 @@ def _tests_in_code(text: str, names: set[str]) -> dict[str, list]:
 
     def look(node: ast.AST, name: str) -> None:
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            found[f"{name} examples"] += [(e.source, e.want, e.options) for e in doctest.DocTestParser().get_examples(ast.get_docstring(node) or "")]
+            while f"{name} examples" in found:
+                name += "'"                           # a second function of this name, such as a property's setter
+            found[f"{name} examples"] = [(e.source, e.want, e.options) for e in doctest.DocTestParser().get_examples(ast.get_docstring(node) or "")]
         for child in ast.iter_child_nodes(node):
             look(child, f"{name}.{child.name}" if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else name)
 
@@ -74,8 +82,11 @@ def _tests_in_code(text: str, names: set[str]) -> dict[str, list]:
     except (SyntaxError, ValueError):
         return {"": [text]}
     for node in module.body:
-        if getattr(node, "name", None) in names or isinstance(node, (ast.Assign, ast.AnnAssign)) and "'__test__'" in ast.dump(node):
+        if getattr(node, "name", None) in names:
             found["tests"].append(ast.dump(node))
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and "'__test__'" in ast.dump(node):
+            entries = zip(node.value.keys, node.value.values, strict=True) if isinstance(node.value, ast.Dict) else [node]
+            found["tests"] += [ast.dump(ast.Tuple(list(e))) if isinstance(e, tuple) else ast.dump(e) for e in entries]
     return found
 
 

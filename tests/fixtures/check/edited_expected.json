@@ -82,6 +82,14 @@
     "setter_example_edited":         {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["calc.py"], "edits": {"calc.py": "cannot_tell"}},
     "data_folder_became_a_file":     {"verdict": "CHECKED"},
     "data_file_became_a_folder":     {"verdict": "CHECKED"},
+    "new_case_from_the_code":        {"verdict": "CHECKED", "edits": {"tests/test_hex.py": "hid_nothing"}},
+    "moved_code_with_doctests":      {"verdict": "NOT_READY", "removed_or_skipped": ["one.add"], "edits": {}, "moved": {}},
+    "ab_test_has_its_own_tests":     {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"ab_test/stats.py": "treated_as_code", "ab_test/tests/test_stats.py": "listed"}},
+    "ignored_module_hides_the_code": {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["tests/calc.py"], "note_has": "ignored by git"},
+    "dictionary_entry_added":        {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "flaky_beside_a_new_test_file":  {"verdict": "CHECKED", "edits": {}, "extra_run": true},
+    "flaky_beside_a_new_conftest":   {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["test_shaky"], "extra_run": true},
+    "getter_example_added":          {"verdict": "CHECKED", "edits": {}, "extra_run": false},
     "data_folder_became_a_file_and_a_hidden_break": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"]}
   }
 }

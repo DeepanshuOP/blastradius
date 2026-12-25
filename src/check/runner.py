@@ -205,7 +205,7 @@ class Side:
 
     def __init__(self, label: str, clean: Path, area: Path, name: str, folder: str, imports: list[str],
                  names: set[str], cmp: pj.Comparison, python: pj.UserPython, old_tests: bool = True) -> None:
-        self.moved = cmp.moved if old_tests else {}      # new path -> the path this side has a moved test file at
+        self.moved = dict(cmp.moved) if old_tests else {}      # new path -> the path this side has a moved test file at
         self.label, self.clean, self.area, self.name, self.folder = label, clean, area, name, folder
         self.imports, self.names, self.cmp, self.python = imports, names, cmp, python
         self.count = 0
@@ -329,6 +329,7 @@ class Check:
         self.mixed: Side | None = None
         self.crossed: list[Run] = []                # its runs
         self.linked: set[str] = set()               # changed files pytest knows by another path (see edits.behind_links)
+        self.only_new_tests = False                 # the tests' side of the change is nothing but new files with tests in them
         self.ignored: list[str] = []                # files of tests whose changes git can't show (see edits.ignored_files)
         self.files: dict[str, str] | None = None    # the changed files that may belong to the tests (see edits.sort_files)
         self.deadline = time.monotonic() + settings.total_timeout
@@ -363,6 +364,7 @@ class Check:
         self.linked = edits.behind_links(self.cmp, self.copies, with_tests)
         self.ignored = edits.ignored_files(self.cmp, self.copies, with_tests)
         self.files = edits.sort_files(self.cmp, self.copies, with_tests, self.linked, {i for r in runs for i in r.items or ()}, patterns)
+        self.only_new_tests = all(self.cmp.changed[p] == "A" and p in with_tests for p, kind in self.files.items() if kind == edits.BACK)
         if self.edits_side and all(r.complete for r in runs) and \
                 edits.worth_a_run(self.cmp, self.files, with_tests, {_file(i) for i in runs[0].items or ()}):
             self.mixed = self.edits_side(self.files)
@@ -373,6 +375,8 @@ class Check:
         if not self.crossed or self._crossed_failed() or self.crossed[0].bad_load(test_id):
             return ()
         states = tuple(r.state(test_id, parent) for r in self.crossed)
+        if self.only_new_tests and set(states) == {d.PASS, d.FAIL}:
+            return ()                                    # shaky by itself: new test files could only have hidden a steady failure
         # When its file did not load before, a test that is not in the old file is simply new.
         return () if states[0] == d.UNFINISHED or states[0] == d.GONE and self.before[0].bad_load(test_id) else states
 
@@ -667,7 +671,7 @@ def test_edits(run: Check, decision: d.Decision) -> list[dict[str, str]]:
             # Its own tests are fine, but what it does while it loads may be the reason for the ones listed.
             result, note = "own_tests_pass", "its own tests also pass in their old version"
         else:
-            result, note = "hid_nothing", "hid nothing: what passes now also passes in its old version"
+            result, note = "hid_nothing", "hid nothing: no test that passes now fails in its old version"
         found.append({"file": path, "result": result, "note": note})
     return found
 

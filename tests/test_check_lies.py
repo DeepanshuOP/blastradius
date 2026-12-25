@@ -1329,12 +1329,19 @@ def dictionary_of_tests_edited(folder):
     return changed(folder, {"calc.py": BAD + more.format("-1")}, {**WITH_DOCTEST, "calc.py": GOOD + more.format("5")})
 
 
+BOX = ('class Box:\n    @property\n    def size(self):\n        """Size.\n\n        >>> Box().size\n        {0}\n        """\n        return {0}\n\n'
+            '    @size.setter\n    def size(self, value):\n        """Set it.\n\n        >>> 1 + 1\n        2\n        """\n')
+
+
 @scenario
 def setter_example_edited(folder):
     """Two functions of one name: the example of the first must not be forgotten."""
-    text = ('class Box:\n    @property\n    def size(self):\n        """Size.\n\n        >>> Box().size\n        {0}\n        """\n        return {0}\n\n'
-            '    @size.setter\n    def size(self, value):\n        """Set it.\n\n        >>> 1 + 1\n        2\n        """\n')
-    return changed(folder, {"calc.py": text.format(4)}, {**WITH_DOCTEST, "calc.py": text.format(5)})
+    return changed(folder, {"calc.py": BOX.format(4)}, {**WITH_DOCTEST, "calc.py": BOX.format(5)})
+
+
+@scenario
+def getter_example_added(folder):
+    return changed(folder, {"calc.py": BOX.format(5).replace("        5\n", "        5\n        >>> Box().size + 1\n        6\n")}, {**WITH_DOCTEST, "calc.py": BOX.format(5)})
 
 
 def _data_folder_to_file(folder: Path, before: dict, after: dict) -> dict:
@@ -1357,6 +1364,60 @@ def data_file_became_a_folder(folder):
 @scenario
 def data_folder_became_a_file_and_a_hidden_break(folder):
     return _data_folder_to_file(folder, {**BASIC, "tests/test_calc.py": TEST_ADD}, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")})
+
+
+# Found by the second reviewer.
+@scenario
+def dictionary_entry_added(folder):
+    text = GOOD + "\n\n__test__ = {'sums': '>>> add(2, 3)\\n5\\n'}\n"
+    return changed(folder, {"calc.py": text.replace("5\\n'}", "5\\n', 'zero': '>>> add(0, 0)\\n0\\n'}")}, {**WITH_DOCTEST, "calc.py": text})
+
+
+def _flaky(folder: Path, new_file: str, text: str) -> dict:
+    """`test_shaky` fails the third time it runs, which is the first time the old tests run on the new code."""
+    count = folder / "count"
+    shaky = (f"from pathlib import Path\n\n\ndef test_shaky():\n    count = Path({str(count)!r})\n"
+             "    times = len(count.read_text()) if count.exists() else 0\n    count.write_text('x' * (times + 1))\n    assert times != 2\n")
+    return changed(folder, {new_file: text}, {**BASIC, "tests/test_shaky.py": shaky})
+
+
+@scenario
+def flaky_beside_a_new_test_file(folder):
+    return _flaky(folder, "tests/test_new.py", FINE.replace("fine", "new"))
+
+
+@scenario
+def flaky_beside_a_new_conftest(folder):
+    """A conftest.py can repeat tests until they pass, so here it has to be said."""
+    return _flaky(folder, "tests/conftest.py", "ZERO = 0\n")
+
+
+@scenario
+def new_case_from_the_code(folder):
+    """The cases come from the code, so the old test gets the new case too, without knowing its answer."""
+    code = "HEX = {{'red': 'f00'{}}}\n"
+    test = ("import pytest\n\nimport calc\n\nWANT = {{'red': 'f00'{}}}\n\n\n@pytest.mark.parametrize('name', calc.HEX)\n"
+            "def test_hex(name):\n    assert calc.HEX[name] == WANT[name]\n")
+    return changed(folder, {"calc.py": code.format(", 'blue': '00f'"), "tests/test_hex.py": test.format(", 'blue': '00f'")},
+                   {"calc.py": code.format(""), "tests/test_hex.py": test.format("")})
+
+
+@scenario
+def moved_code_with_doctests(folder):
+    """The names of doctests hold the module's name, so these are other tests now."""
+    return changed(folder, {"one.py": None, "two.py": WITH_DOCTEST["calc.py"]}, {**WITH_DOCTEST, "one.py": WITH_DOCTEST["calc.py"], "calc.py": "ZERO = 0\n"})
+
+
+@scenario
+def ab_test_has_its_own_tests(folder):
+    test = TEST_ADD.replace("from calc", "from ab_test.stats")
+    return changed(folder, {"ab_test/stats.py": BAD, "ab_test/tests/test_stats.py": test.replace(" == 5", "")},
+                   {"ab_test/__init__.py": "", "ab_test/stats.py": GOOD, "ab_test/tests/test_stats.py": test, "tests/test_fine.py": FINE, "pytest.ini": "[pytest]\npythonpath = .\n"})
+
+
+@scenario
+def ignored_module_hides_the_code(folder):
+    return changed(folder, {"calc.py": BAD, "tests/calc.py": GOOD, ".gitignore": "tests/calc.py\n"}, BASIC)
 
 
 # ---- running them all ------------------------------------------------------------------------------------------------------
