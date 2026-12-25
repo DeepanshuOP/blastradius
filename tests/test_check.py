@@ -304,7 +304,10 @@ def test_which_commands_would_start_a_python_nobody_watches(ask_guard) -> None:
 def test_a_child_python_has_the_same_modules_loaded_as_without_the_guard(ask_guard, tmp_path) -> None:
     plain = subprocess.run([sys.executable, "-B", "-c", "import sys; print(sorted(sys.modules))"], capture_output=True, text=True,
                            env={"PATH": os.environ["PATH"]}).stdout
-    assert set(ast.literal_eval(ask_guard("sorted(sys.modules)"))) - set(ast.literal_eval(plain)) == {"br_check_guard", "sitecustomize"}
+    # Some Pythons load a sitecustomize of their own (Ubuntu's does), so that one may be there without the guard too.
+    guarded = set(ast.literal_eval(ask_guard("sorted(sys.modules)")))
+    assert "sitecustomize" in guarded
+    assert guarded - set(ast.literal_eval(plain)) - {"sitecustomize"} == {"br_check_guard"}
 
 
 # ---- the user's machine --------------------------------------------------------------------------------------------------
