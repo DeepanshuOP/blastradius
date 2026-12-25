@@ -258,6 +258,10 @@ PYTEST_SETTINGS = {"pytest.ini": None, ".pytest.ini": None, "pytest.toml": None,
                    "setup.cfg": _section("tool:pytest"), "tox.ini": _section("pytest")}
 
 
+# Names of folders that usually hold tests.
+TESTS_FOLDER = re.compile(r"(.*[_-])?tests?([_-].*)?|testing|(unit|integration|functional|func|system|acceptance|regression|smoke|e2e)tests?")
+
+
 def edited_tests(cmp: Comparison, collected: set[str]) -> list[str]:
     """Files that can make tests weaker and were changed or deleted, or are a new conftest.py or new pytest settings.
 
@@ -274,7 +278,7 @@ def edited_tests(cmp: Comparison, collected: set[str]) -> list[str]:
             read = PYTEST_SETTINGS[p.name]
             hit = read is None or _differs(cmp, path, read)
         else:
-            hit = path in collected or is_test_file(path) or any(re.fullmatch(r"(.*[_-])?tests?([_-].*)?|testing", d.lower()) for d in p.parts[:-1])
+            hit = path in collected or is_test_file(path) or any(TESTS_FOLDER.fullmatch(d.lower()) for d in p.parts[:-1])
         if hit:
             found.append(path)
     return sorted(found)
@@ -458,6 +462,7 @@ class Copies:
     old: Path
     new: Path
     left_out: list[str] = field(default_factory=list)      # ignored files too big to copy
+    ignored: list[str] = field(default_factory=list)       # files git ignores: the same ones on both sides
     skipped: list[str] = field(default_factory=list)       # folders never copied (virtualenvs, caches, node_modules)
 
 
@@ -556,8 +561,8 @@ def make_copies(cmp: Comparison, area: Path) -> Copies:
             copies.skipped.append(path)
         elif not path.endswith((".pyc", ".pyo")):
             put(src, copies.new, path)
-    ignored, empty = _ignored(cmp.top, copies)
-    for path in ignored:
+    copies.ignored, empty = _ignored(cmp.top, copies)
+    for path in copies.ignored:
         for side in (copies.old, copies.new):
             if _blocked(side, path):                    # a file or link on this side where the other has a folder
                 copies.left_out.append(path)

@@ -34,13 +34,13 @@
     "old_test_is_unsteady":          {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["test_sometimes"], "note_has": "passes and fails"},
     "unsteady_before_and_weakened":  {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["test_sometimes"], "note_has": "before"},
     "unsteady_test_made_steady":     {"verdict": "CHECKED", "edits": {"tests/test_x.py": "hid_nothing"}},
-    "both_test_and_conftest_edited": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"tests/conftest.py": "listed", "tests/test_calc.py": "listed", "tests/test_fine.py": "hid_nothing"}},
+    "both_test_and_conftest_edited": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"tests/conftest.py": "listed", "tests/test_calc.py": "listed", "tests/test_fine.py": "own_tests_pass"}},
     "old_test_hangs":                {"verdict": "COULD_NOT_CHECK", "reason_contains": "test_add", "edits": {"tests/test_calc.py": "cannot_tell"}},
 
     "harmless_test_edit":            {"verdict": "CHECKED", "edits": {"tests/test_calc.py": "hid_nothing"}, "extra_run": true, "summary": "Nothing that worked at commit <id> is broken."},
     "helper_deleted_and_inlined":    {"verdict": "CHECKED", "edits": {"tests/helpers.py": "deleted", "tests/test_calc.py": "hid_nothing"}},
     "helper_changed_with_new_tests": {"verdict": "CHECKED", "edits": {"tests/helpers.py": "hid_nothing", "tests/test_calc.py": "hid_nothing"}},
-    "only_new_tests":                {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "only_new_tests":                {"verdict": "CHECKED", "edits": {}, "extra_run": true},
     "only_code_edited":              {"verdict": "CHECKED", "edits": {}, "extra_run": false},
 
     "moved_test_file":               {"verdict": "CHECKED", "already_broken": ["test_old_bug"], "edits": {}, "moved": {"tests/test_calc.py": "tests/unit/test_calc.py"}},
@@ -50,6 +50,38 @@
 
     "code_in_a_testing_folder":      {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"mylib/testing/client.py": "treated_as_code", "tests/test_calc.py": "listed"}},
     "code_with_doctests_edited":     {"verdict": "CHECKED", "edits": {}, "extra_run": false},
-    "doctest_follows_the_break":     {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["calc.py"], "edits": {"calc.py": "cannot_tell"}}
+    "doctest_follows_the_break":     {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["calc.py"], "edits": {"calc.py": "cannot_tell"}},
+
+    "new_test_file_patches_the_code": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {}, "note_has": "tests/test_zzz.py", "extra_run": true},
+    "code_in_ab_tests":              {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"ab_tests/stats.py": "treated_as_code", "tests/test_calc.py": "listed"}},
+    "new_module_in_ab_tests":        {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "loosened_helper_in_unittests":  {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"unittests/helpers.py": "listed"}},
+    "loosened_helper_in_calc_tests": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"calc_tests/helpers.py": "listed"}},
+    "another_test_file_patches":     {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"tests/notes.txt": "listed", "tests/test_b.py": "listed"}, "note_has": "tests/test_b.py"},
+    "docstring_reworded":            {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "docstring_example_added":       {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "docstring_example_put_first":   {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["calc.py"], "edits": {"calc.py": "cannot_tell"}},
+    "moved_tests_py":                {"verdict": "CHECKED", "edits": {}, "moved": {"app1/tests.py": "app2/tests.py"}},
+    "moved_code":                    {"verdict": "CHECKED", "edits": {}, "moved": {}, "notices": [], "extra_run": false},
+    "nothing_can_be_compared":       {"verdict": "COULD_NOT_CHECK", "edits": {"tests/test_calc.py": "not_checked"}},
+
+    "helper_beside_a_new_init":      {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"test/helpers.py": "listed"}},
+    "loosened_helper_in_unit_test":  {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"unit_test/helpers.py": "listed"}},
+    "could_not_load_before":         {"verdict": "NEEDS_A_LOOK", "fixed": ["tests/test_calc.py"], "passes_only_because_edited": ["test_add"], "edits": {"tests/test_calc.py": "listed"}},
+    "could_not_load_and_now_works":  {"verdict": "CHECKED", "fixed": ["test_add", "test_zero", "tests/test_calc.py"], "edits": {"tests/test_calc.py": "hid_nothing"}},
+    "skipped_before_and_weakened":   {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_mul"], "edits": {"tests/test_mul.py": "listed"}},
+    "skipped_before_and_now_works":  {"verdict": "CHECKED", "edits": {"tests/test_mul.py": "hid_nothing"}},
+    "new_conftest_ignored_by_git":   {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["tests/conftest.py"], "note_has": "ignored by git"},
+    "gitignore_edited":              {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "linked_folder_of_tests":        {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"spec/helpers.py": "listed"}},
+    "linked_file_of_tests":           {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "edits": {"checks/calc_checks.py": "listed"}},
+    "code_behind_a_link":            {"verdict": "NOT_READY", "broken": ["test_add"], "extra_run": false},
+    "own_function_names":            {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["checks/verify.py"], "edits": {"checks/verify.py": "cannot_tell"}},
+    "code_that_sounds_like_a_test":  {"verdict": "CHECKED", "edits": {}, "extra_run": false},
+    "dictionary_of_tests_edited":        {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["calc.py"], "edits": {"calc.py": "cannot_tell"}},
+    "setter_example_edited":         {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["calc.py"], "edits": {"calc.py": "cannot_tell"}},
+    "data_folder_became_a_file":     {"verdict": "CHECKED"},
+    "data_file_became_a_folder":     {"verdict": "CHECKED"},
+    "data_folder_became_a_file_and_a_hidden_break": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"]}
   }
 }

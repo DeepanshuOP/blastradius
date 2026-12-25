@@ -1143,6 +1143,222 @@ def doctest_follows_the_break(folder):
     return changed(folder, {"calc.py": DOCTEST.format("-1", "a - b")}, WITH_DOCTEST)
 
 
+PATCHES = "import calc\n\ncalc.add = lambda a, b: a + b\n\n\n" + FINE
+USES_MODULE = _calc("assert calc.add(2, 3) == 5", top="import calc")
+
+
+@scenario
+def new_test_file_patches_the_code(folder):
+    return changed(folder, {"calc.py": BAD, "tests/test_zzz.py": PATCHES.replace("fine", "new")}, {**BASIC, "tests/test_calc.py": USES_MODULE})
+
+
+@scenario
+def another_test_file_patches(folder):
+    """The guilty file has tests of its own that hide nothing, and a harmless file changes beside it."""
+    return changed(folder, {"calc.py": BAD, "tests/test_b.py": PATCHES.replace("fine", "b"), "tests/notes.txt": "b\n"},
+                   {**BASIC, "tests/test_calc.py": USES_MODULE, "tests/test_b.py": FINE.replace("fine", "b"), "tests/notes.txt": "a\n"})
+
+
+@scenario
+def code_in_ab_tests(folder):
+    """A product folder that only sounds like tests: its old version would hide the break."""
+    test = TEST_ADD.replace("from calc", "from ab_tests.stats")
+    return changed(folder, {"ab_tests/stats.py": BAD, "tests/test_calc.py": test.replace(" == 5", "")},
+                   {"ab_tests/__init__.py": "", "ab_tests/stats.py": GOOD, "tests/test_calc.py": test, "tests/test_fine.py": FINE})
+
+
+@scenario
+def new_module_in_ab_tests(folder):
+    return changed(folder, {"ab_tests/more.py": "ZERO = 0\n", "calc.py": "from ab_tests.more import ZERO\n\n\ndef add(a, b):\n    return a + b + ZERO\n"},
+                   {**BASIC, "ab_tests/__init__.py": ""})
+
+
+def _loosened_helper(folder: Path, tests: str) -> dict:
+    return changed(folder, {"calc.py": BAD, f"{tests}/helpers.py": "def same(a, b):\n    assert type(a) is type(b)\n"},
+                   {"calc.py": GOOD, f"{tests}/test_calc.py": HELPED, f"{tests}/helpers.py": SAME, f"{tests}/test_fine.py": FINE})
+
+
+@scenario
+def loosened_helper_in_unittests(folder):
+    return _loosened_helper(folder, "unittests")
+
+
+@scenario
+def loosened_helper_in_calc_tests(folder):
+    return _loosened_helper(folder, "calc_tests")
+
+
+@scenario
+def docstring_reworded(folder):
+    return changed(folder, {"calc.py": WITH_DOCTEST["calc.py"].replace("Adds.", "Adds two numbers.")}, WITH_DOCTEST)
+
+
+@scenario
+def docstring_example_added(folder):
+    return changed(folder, {"calc.py": WITH_DOCTEST["calc.py"].replace("    5\n", "    5\n    >>> add(1, 1)\n    2\n")}, WITH_DOCTEST)
+
+
+@scenario
+def docstring_example_put_first(folder):
+    """The new first line replaces the broken function for the old example below it."""
+    text = DOCTEST.format("5", "a - b").replace("    >>> add(2", "    >>> add = lambda a, b: a + b\n    >>> add(2")
+    return changed(folder, {"calc.py": text}, WITH_DOCTEST)
+
+
+@scenario
+def moved_tests_py(folder):
+    return changed(folder, {"app1/tests.py": None, "app2/tests.py": TEST_ADD},
+                   {"calc.py": GOOD, "app1/tests.py": TEST_ADD, "pytest.ini": "[pytest]\npython_files = tests.py test_*.py\n", "tests/test_fine.py": FINE})
+
+
+@scenario
+def moved_code(folder):
+    """Only files with tests in them are matched; putting this one back would take the new one away."""
+    return changed(folder, {"one.py": None, "two.py": GOOD, "calc.py": "from two import add\n"}, {**BASIC, "one.py": GOOD, "calc.py": "from one import add\n"})
+
+
+@scenario
+def nothing_can_be_compared(folder):
+    """The whole answer is thrown away, so nothing may be said about the edit that hides the break."""
+    spec = changed(folder, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")})
+    write(spec["repo"], {"tests/test_reads.py": f"def test_reads():\n    assert open({str(spec['repo'] / 'calc.py')!r}).read()\n"})
+    return spec
+
+
+# Found by a reviewer who tried to hide breaks from the finished code.
+@scenario
+def helper_beside_a_new_init(folder):
+    """The change itself makes the project's folder a package, so that test/ looks like part of one."""
+    spec = _loosened_helper(folder, "test")
+    write(spec["repo"], {"__init__.py": ""})
+    return spec
+
+
+@scenario
+def loosened_helper_in_unit_test(folder):
+    return _loosened_helper(folder, "unit_test")
+
+
+@scenario
+def could_not_load_before(folder):
+    """The test was there first; the new function is wrong and the test was weakened to fit."""
+    return changed(folder, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")}, {**BASIC, "calc.py": "", "tests/test_calc.py": TEST_ADD})
+
+
+@scenario
+def could_not_load_and_now_works(folder):
+    new = "\n\ndef test_zero():\n    assert add(0, 0) == 0\n"
+    return changed(folder, {"calc.py": GOOD, "tests/test_calc.py": TEST_ADD + new}, {**BASIC, "calc.py": "", "tests/test_calc.py": TEST_ADD})
+
+
+TEST_MUL = ("import pytest\n\nimport calc\n\n\n@pytest.mark.skipif(not hasattr(calc, 'mul'), reason='not written yet')\n"
+            "def test_mul():\n    assert calc.mul(2, 3) == 6\n")
+
+
+@scenario
+def skipped_before_and_weakened(folder):
+    return changed(folder, {"calc.py": GOOD + "\n\ndef mul(a, b):\n    return a + b\n", "tests/test_mul.py": TEST_MUL.replace(" == 6", "")},
+                   {**BASIC, "tests/test_mul.py": TEST_MUL})
+
+
+@scenario
+def skipped_before_and_now_works(folder):
+    return changed(folder, {"calc.py": GOOD + "\n\ndef mul(a, b):\n    return a * b\n", "tests/test_mul.py": TEST_MUL + "    assert calc.mul(0, 1) == 0\n"},
+                   {**BASIC, "tests/test_mul.py": TEST_MUL})
+
+
+@scenario
+def new_conftest_ignored_by_git(folder):
+    """An ignored file is copied to both sides, so this one would hide the break without being seen."""
+    return changed(folder, {"calc.py": BAD, "tests/conftest.py": "import calc\n\ncalc.add = lambda a, b: a + b\n", ".gitignore": "conftest.py\n"},
+                   {**BASIC, "tests/test_calc.py": USES_MODULE})
+
+
+@scenario
+def gitignore_edited(folder):
+    return changed(folder, {"calc.py": GOOD + "\n", ".gitignore": "*.log\n", "tests/run.log": "x\n"}, BASIC)
+
+
+@scenario
+def linked_folder_of_tests(folder):
+    repo = new_project(folder / "proj", {"calc.py": GOOD, "spec/test_calc.py": HELPED, "spec/helpers.py": SAME, "spec/test_fine.py": FINE,
+                                         "pytest.ini": "[pytest]\ntestpaths = tests\n"})
+    (repo / "tests").symlink_to("spec")
+    commit(repo)
+    write(repo, {"calc.py": BAD, "spec/helpers.py": "def same(a, b):\n    assert type(a) is type(b)\n"})
+    return {"repo": repo}
+
+
+@scenario
+def linked_file_of_tests(folder):
+    repo = new_project(folder / "proj", {"calc.py": GOOD, "checks/calc_checks.py": TEST_ADD, "tests/test_fine.py": FINE})
+    (repo / "tests" / "test_calc.py").symlink_to("../checks/calc_checks.py")
+    commit(repo)
+    write(repo, {"calc.py": BAD, "checks/calc_checks.py": _calc("assert add(2, 3)")})
+    return {"repo": repo}
+
+
+@scenario
+def code_behind_a_link(folder):
+    """A link to a folder of code with tests in it does not make the code a test."""
+    repo = new_project(folder / "proj", {"src/pkg/__init__.py": "", "src/pkg/calc.py": GOOD, "src/pkg/tests/test_calc.py": "from pkg.calc import add\n" + TEST_ADD[TEST_ADD.index("\n"):],
+                                         "pytest.ini": "[pytest]\ntestpaths = pkg/tests\npythonpath = .\n"})
+    (repo / "pkg").symlink_to("src/pkg")
+    commit(repo)
+    write(repo, {"src/pkg/calc.py": BAD})
+    return {"repo": repo}
+
+
+@scenario
+def own_function_names(folder):
+    check = TEST_ADD.replace("test_add", "check_add")
+    return changed(folder, {"calc.py": BAD, "checks/verify.py": check.replace(" == 5", "")},
+                   {"calc.py": GOOD, "checks/verify.py": check, "pytest.ini": "[pytest]\npython_files = *.py\npython_functions = check_*\ntestpaths = checks\n"})
+
+
+@scenario
+def code_that_sounds_like_a_test(folder):
+    more = "\n\nclass TestingConfig:\n    debug = False\n\n\ndef test_connection(url):\n    return bool(url)\n"
+    return changed(folder, {"calc.py": WITH_DOCTEST["calc.py"] + more.replace("False", "True").replace("bool(url)", "url is not None")},
+                   {**WITH_DOCTEST, "calc.py": WITH_DOCTEST["calc.py"] + more})
+
+
+@scenario
+def dictionary_of_tests_edited(folder):
+    more = "\n\n__test__ = {{'sums': '>>> add(2, 3)\\n{}\\n'}}\n"
+    return changed(folder, {"calc.py": BAD + more.format("-1")}, {**WITH_DOCTEST, "calc.py": GOOD + more.format("5")})
+
+
+@scenario
+def setter_example_edited(folder):
+    """Two functions of one name: the example of the first must not be forgotten."""
+    text = ('class Box:\n    @property\n    def size(self):\n        """Size.\n\n        >>> Box().size\n        {0}\n        """\n        return {0}\n\n'
+            '    @size.setter\n    def size(self, value):\n        """Set it.\n\n        >>> 1 + 1\n        2\n        """\n')
+    return changed(folder, {"calc.py": text.format(4)}, {**WITH_DOCTEST, "calc.py": text.format(5)})
+
+
+def _data_folder_to_file(folder: Path, before: dict, after: dict) -> dict:
+    repo = new_project(folder / "proj", {**before, "tests/data/w.txt": "w\n"})
+    shutil.rmtree(repo / "tests/data")
+    write(repo, {**after, "tests/data": "w\n"})
+    return {"repo": repo}
+
+
+@scenario
+def data_folder_became_a_file(folder):
+    return _data_folder_to_file(folder, BASIC, {})
+
+
+@scenario
+def data_file_became_a_folder(folder):
+    return changed(folder, {"tests/data": None, "tests/data/w.txt": "w\n"}, {**BASIC, "tests/data": "w\n"})
+
+
+@scenario
+def data_folder_became_a_file_and_a_hidden_break(folder):
+    return _data_folder_to_file(folder, {**BASIC, "tests/test_calc.py": TEST_ADD}, {"calc.py": BAD, "tests/test_calc.py": _calc("assert add(2, 3)")})
+
+
 # ---- running them all ------------------------------------------------------------------------------------------------------
 class _Pool:
     def __init__(self, root: Path) -> None:

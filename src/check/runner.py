@@ -328,6 +328,8 @@ class Check:
         self.edits_side = edits_side                # makes the side with the new code and the old tests
         self.mixed: Side | None = None
         self.crossed: list[Run] = []                # its runs
+        self.linked: set[str] = set()               # changed files pytest knows by another path (see edits.behind_links)
+        self.ignored: list[str] = []                # files of tests whose changes git can't show (see edits.ignored_files)
         self.files: dict[str, str] | None = None    # the changed files that may belong to the tests (see edits.sort_files)
         self.deadline = time.monotonic() + settings.total_timeout
         self.out_of_time = False
@@ -356,7 +358,11 @@ class Check:
         """One run of the whole suite, when a changed file belongs to the tests. Like with like: both others ran in full too."""
         runs = (self.now[0], self.before[0])
         with_tests = {_file(i) for r in runs for i in r.items or ()} | {i for r in runs for i, e in r.loads.items() if e["state"] == d.FAIL}
-        self.files = edits.sort_files(self.cmp, self.copies, with_tests, [p for r in runs for p in r.patterns])
+        patterns = [p for r in runs for p in r.patterns]
+        edits.keep_moved_tests(self.cmp, with_tests, patterns)
+        self.linked = edits.behind_links(self.cmp, self.copies, with_tests)
+        self.ignored = edits.ignored_files(self.cmp, self.copies, with_tests)
+        self.files = edits.sort_files(self.cmp, self.copies, with_tests, self.linked, {i for r in runs for i in r.items or ()}, patterns)
         if self.edits_side and all(r.complete for r in runs) and \
                 edits.worth_a_run(self.cmp, self.files, with_tests, {_file(i) for i in runs[0].items or ()}):
             self.mixed = self.edits_side(self.files)
@@ -364,10 +370,11 @@ class Check:
 
     def _old_test(self, test_id: str, parent: str | None) -> tuple[str, ...]:
         """States of the old version of a test on the new code. Empty: not tried, or told once for all (``_edit_cases``)."""
-        if not self.crossed or self._crossed_failed() or self.crossed[0].bad_load(test_id) or self.before[0].bad_load(test_id):
+        if not self.crossed or self._crossed_failed() or self.crossed[0].bad_load(test_id):
             return ()
         states = tuple(r.state(test_id, parent) for r in self.crossed)
-        return () if states[0] == d.UNFINISHED else states
+        # When its file did not load before, a test that is not in the old file is simply new.
+        return () if states[0] == d.UNFINISHED or states[0] == d.GONE and self.before[0].bad_load(test_id) else states
 
     def _crossed_failed(self) -> str:
         """Why the old tests could not be run on the new code at all; empty when they could."""
@@ -466,7 +473,7 @@ class Check:
         repeated = self._candidates() if len(self.now) == d.RUNS else set()
         files_only = len(self.now) == d.RUNS and any(r not in self.full for r in self.now)
         back = {p for p, kind in (self.files or {}).items() if kind == edits.BACK}
-        cases, not_run, others = [], set(), self.shared_files() or tuple(sorted(back - set(self.cmp.moved.values())))
+        cases, not_run, others = [], set(), tuple(sorted(back - set(self.cmp.moved.values())))
         for i, (b, n) in pairs.items():
             o = self._old_test(i, parents[i])
             if i in self.confirmed and d.UNFINISHED in b + n + o:
@@ -519,6 +526,7 @@ class Check:
 
         cases = [case(p, "holds code and tests, so the old tests in it can't be run on your new code")
                  for p, kind in (self.files or {}).items() if kind == edits.BOTH and self.cmp.changed[p] == "M"]
+        cases += [case(p, "is ignored by git, so what this change did to it can't be seen") for p in self.ignored]
         if not self.crossed:
             return cases
         run, why = self.crossed[0], self._crossed_failed()
@@ -636,14 +644,16 @@ def test_edits(run: Check, decision: d.Decision) -> list[dict[str, str]]:
     """For each edited file that belongs to the tests: did the edit hide something?"""
     found = []
     everything = any(c.kind == "suite" for c in decision.lists[d.EDIT_UNCLEAR]) or run.crossed and not run.crossed[0].complete
-    shared = run.shared_files()
-    for path in pj.edited_tests(run.cmp, {_file(i) for r in run.full for i in r.items or ()}):
+    shared, any_listed = run.shared_files(), decision.lists[d.EDITED] or decision.lists[d.EDIT_UNCLEAR]
+    for path in pj.edited_tests(run.cmp, {_file(i) for r in run.full for i in r.items or ()} | run.linked):
         kind = (run.files or {}).get(path)
         if run.files is not None and kind is None:
             continue                                     # code with tests in it, and the tests in it are the same
         # A shared file may be the reason for any of the tests listed.
         lists = {k for k in (d.EDITED, d.EDIT_UNCLEAR) for c in decision.lists[k] if _file(c.id) == path or path in shared or path in c.edited_files}
-        if kind == edits.CODE:
+        if run.untrusted:
+            result, note = "not_checked", "could not be checked"
+        elif kind == edits.CODE:
             result, note = "treated_as_code", "is not in a folder of tests, so its old version was not tried"
         elif d.EDITED in lists:
             result, note = "listed", "see above"
@@ -653,6 +663,9 @@ def test_edits(run: Check, decision: d.Decision) -> list[dict[str, str]]:
             result, note = "cannot_tell", "can't tell whether this edit hid something"
         elif not run.crossed:
             result, note = "not_checked", "its old version was not tried"
+        elif any_listed:
+            # Its own tests are fine, but what it does while it loads may be the reason for the ones listed.
+            result, note = "own_tests_pass", "its own tests also pass in their old version"
         else:
             result, note = "hid_nothing", "hid nothing: what passes now also passes in its old version"
         found.append({"file": path, "result": result, "note": note})
