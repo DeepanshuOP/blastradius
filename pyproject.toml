@@ -9,6 +9,9 @@ dependencies = [
     "requests",
 ]
 
+[project.scripts]
+blastradius = "src.check.cli:main"
+
 [project.optional-dependencies]
 graph = ["graphifyy", "duckdb"]
 dashboard = ["streamlit==1.65.0"]

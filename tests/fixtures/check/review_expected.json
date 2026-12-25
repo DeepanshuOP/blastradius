@@ -1,0 +1,17 @@
+{
+  "written": "by hand, 2026-12-24, after a fresh review of the first version and before fixing what it found",
+  "scenarios": {
+    "subtest_vanishes":            {"verdict": "NOT_READY", "removed_or_skipped": ["test_many (n=2)"], "already_broken": ["test_many", "test_many (n=1)"]},
+    "child_process":               {"verdict": "NOT_READY", "broken": ["test_cli"]},
+    "child_process_remapped":      {"verdict": "COULD_NOT_CHECK"},
+    "child_process_with_own_env":  {"verdict": "COULD_NOT_CHECK"},
+    "child_process_isolated":      {"verdict": "COULD_NOT_CHECK"},
+    "child_process_blocked_write": {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_child_writes_home"]},
+    "staged_file_needed":          {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_reads_local_file"]},
+    "untracked_conftest_needed":   {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_uses_fixture"]},
+    "link_in_ignored_folder":      {"verdict": "NOT_READY", "broken": ["test_reads_linked_data"]},
+    "started_in_a_subfolder":      {"verdict": "CHECKED", "notice_contains": "backend"},
+    "worktree_with_main_env":      {"verdict": "NOT_READY", "broken": ["test_add"]},
+    "module_named_like_stdlib":    {"verdict": "NOT_READY", "broken": ["test_add"]}
+  }
+}

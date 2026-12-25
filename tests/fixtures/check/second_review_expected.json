@@ -1,0 +1,24 @@
+{
+  "written": "by hand, 2026-12-25, after a second review that ran code, and before fixing what it found",
+  "scenarios": {
+    "shell_child_isolated":          {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "shell_child_without_path":      {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "system_child_isolated":         {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "spawned_child_isolated":        {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "env_command_clears_path":       {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "shell_child_adds_to_path":      {"verdict": "NOT_READY", "broken": ["test_cli"]},
+    "child_with_warning_flag":       {"verdict": "NOT_READY", "broken": ["test_cli"]},
+    "own_env_for_another_program":   {"verdict": "NOT_READY", "broken": ["test_add"]},
+    "ignored_link_leads_outside":    {"verdict": "NOT_READY", "broken": ["test_reads_shared"]},
+    "tracked_link_leads_outside":    {"verdict": "NOT_READY", "broken": ["test_reads_shared"]},
+    "path_leads_outside":            {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_reads_shared"]},
+    "link_back_to_a_changed_file":   {"verdict": "NOT_READY", "broken": ["test_linked"]},
+    "child_checks_its_imports":      {"verdict": "NOT_READY", "broken": ["test_child"]},
+    "old_subtests_are_one_test":     {"verdict": "CHECKED", "already_broken": ["test_many", "test_many (n=1)", "test_many (n=2)", "test_many (n=3)"],
+                                      "summary": "Nothing that worked at commit <id> is broken. 1 test was already failing there and still fails."},
+    "new_conftest_needs_new_code":   {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_old_bug"], "note_contains": "gave no result"},
+    "new_files_run_times_out":       {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_old_bug"], "note_contains": "gave no result", "reason_contains": "Time ran out"},
+    "subtest_named_after_a_path":    {"verdict": "CHECKED"},
+    "stdlib_name_and_child":         {"verdict": "NOT_READY", "broken": ["test_cli"]}
+  }
+}

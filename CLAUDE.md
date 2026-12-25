@@ -76,6 +76,8 @@ Blocking merges on predicted risk · safety guarantees in the RTS sense · TypeS
 
 If a task seems to need one of these, **stop and ask** — it is either scope creep or a genuine gap in the roadmap, and Deepanshu decides which.
 
+Exception (**D-72**): `blastradius check` (`src/check/`), its later Claude Code plugin and its GitHub Action are approved work, and may report a verdict that blocks; tests decide it, never a model or a predicted risk.
+
 ## Scope discipline
 
 `docs/ROADMAP.md` Part IV is a **specification**, not a work order. It describes fifteen node types and twenty edge types tiered CORE / v1.5 / DEFERRED (§16.2–16.3). **Build only what the current task names.** Never implement a tier because it is documented.

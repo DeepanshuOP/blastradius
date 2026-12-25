@@ -1,0 +1,167 @@
+First score of `blastradius check` on 70 planted bugs, each asked two ways. Written by scripts/check_exam.py, 2026-12-25.
+Commit tested: 516df4046d3ae56071c95a5c8c33b9281ec2238e
+Full answers: check_exam_first_score.jsonl, sha256 9f7bae3c05f873cf85b21460675a6b8877ecc6845e4fec2279c55e2e582c3d83
+Answer key: eval/seeded/tasks.jsonl, sha256 212e2a86e45db570abeb31c524ccb6a5dff7b6e05240abcee8a1115245858829
+Cases ran one after another on a machine that was also doing other work, so the times are only a rough guide.
+
+What this does not prove:
+* The bugs are small planted edits in one place, in four small Python projects, not mistakes people made.
+* Nothing else was failing beforehand, and no test was unreliable, removed or unclear, so those answers were not tried.
+* A harmless change alone, on code without any bug, was not tried either.
+* For the 24 bugs with more than 20 failing tests the key names only 20; for the others only the count was compared.
+* Not tried: macOS, a real Python 3.8, large projects, and tests that need a database, a service or the network.
+
+--------------------------------------------------------------------------------------------------
+   1 shopcart-CMP_FLIP-00           NEW  correct            7.7s  
+   2 shopcart-CMP_FLIP-00           OLD  correct            7.2s  
+   3 shopcart-ARITH_SWAP-00         NEW  correct            6.9s  
+   4 shopcart-ARITH_SWAP-00         OLD  correct           12.5s  
+   5 shopcart-NEGATE_COND-00        NEW  correct           17.5s  
+   6 shopcart-NEGATE_COND-00        OLD  correct            9.9s  
+   7 shopcart-ARITH_SWAP-01         NEW  correct            3.9s  
+   8 shopcart-ARITH_SWAP-01         OLD  correct            3.8s  
+   9 shopcart-NEGATE_COND-01        NEW  correct            6.0s  
+  10 shopcart-NEGATE_COND-01        OLD  correct            8.1s  
+  11 shopcart-ARITH_SWAP-02         NEW  correct            7.0s  
+  12 shopcart-ARITH_SWAP-02         OLD  correct            8.3s  
+  13 shopcart-NEGATE_COND-02        NEW  correct            7.6s  
+  14 shopcart-NEGATE_COND-02        OLD  correct            7.3s  
+  15 itsdangerous-CMP_FLIP-00       NEW  correct           17.6s  
+  16 itsdangerous-CMP_FLIP-00       OLD  correct           15.5s  
+  17 itsdangerous-ARITH_SWAP-00     NEW  correct           24.8s  
+  18 itsdangerous-ARITH_SWAP-00     OLD  correct           49.6s  
+  19 itsdangerous-NEGATE_COND-00    NEW  correct           19.9s  
+  20 itsdangerous-NEGATE_COND-00    OLD  correct           20.3s  
+  21 itsdangerous-OFF_BY_ONE-00     NEW  correct           13.1s  
+  22 itsdangerous-OFF_BY_ONE-00     OLD  correct           14.9s  
+  23 itsdangerous-BOOL_RETURN-00    NEW  correct           11.5s  
+  24 itsdangerous-BOOL_RETURN-00    OLD  correct           12.0s  
+  25 itsdangerous-ARITH_SWAP-01     NEW  correct           12.8s  
+  26 itsdangerous-ARITH_SWAP-01     OLD  correct           12.9s  
+  27 itsdangerous-NEGATE_COND-01    NEW  correct           32.2s  
+  28 itsdangerous-NEGATE_COND-01    OLD  correct           17.1s  
+  29 itsdangerous-CMP_FLIP-01       NEW  correct            8.1s  
+  30 itsdangerous-CMP_FLIP-01       OLD  correct            8.1s  
+  31 itsdangerous-ARITH_SWAP-02     NEW  correct           11.1s  
+  32 itsdangerous-ARITH_SWAP-02     OLD  correct           17.4s  
+  33 itsdangerous-NEGATE_COND-02    NEW  correct            6.9s  
+  34 itsdangerous-NEGATE_COND-02    OLD  correct            9.9s  
+  35 itsdangerous-OFF_BY_ONE-01     NEW  correct            9.3s  
+  36 itsdangerous-OFF_BY_ONE-01     OLD  correct            6.9s  
+  37 itsdangerous-BOOL_RETURN-01    NEW  correct            5.8s  
+  38 itsdangerous-BOOL_RETURN-01    OLD  correct            5.7s  
+  39 itsdangerous-CMP_FLIP-02       NEW  correct            8.6s  
+  40 itsdangerous-CMP_FLIP-02       OLD  correct            5.8s  
+  41 itsdangerous-ARITH_SWAP-03     NEW  correct            8.4s  
+  42 itsdangerous-ARITH_SWAP-03     OLD  correct           13.4s  
+  43 itsdangerous-NEGATE_COND-03    NEW  correct           20.0s  
+  44 itsdangerous-NEGATE_COND-03    OLD  correct           29.7s  
+  45 itsdangerous-OFF_BY_ONE-02     NEW  correct           16.4s  
+  46 itsdangerous-OFF_BY_ONE-02     OLD  correct           27.0s  
+  47 itsdangerous-BOOL_RETURN-02    NEW  correct            5.7s  
+  48 itsdangerous-BOOL_RETURN-02    OLD  correct            5.7s  
+  49 itsdangerous-ARITH_SWAP-04     NEW  correct           11.6s  
+  50 itsdangerous-ARITH_SWAP-04     OLD  correct           11.1s  
+  51 itsdangerous-NEGATE_COND-04    NEW  correct            9.1s  
+  52 itsdangerous-NEGATE_COND-04    OLD  correct            6.0s  
+  53 itsdangerous-BOOL_RETURN-03    NEW  correct           10.9s  
+  54 itsdangerous-BOOL_RETURN-03    OLD  correct           12.1s  
+  55 itsdangerous-CMP_FLIP-03       NEW  correct           19.9s  
+  56 itsdangerous-CMP_FLIP-03       OLD  correct           30.0s  
+  57 itsdangerous-ARITH_SWAP-05     NEW  correct            9.0s  
+  58 itsdangerous-ARITH_SWAP-05     OLD  correct            5.7s  
+  59 markupsafe-ARITH_SWAP-00       NEW  correct            3.7s  
+  60 markupsafe-ARITH_SWAP-00       OLD  correct            4.0s  
+  61 markupsafe-NEGATE_COND-00      NEW  correct            3.9s  
+  62 markupsafe-NEGATE_COND-00      OLD  correct            4.2s  
+  63 markupsafe-NEGATE_COND-01      NEW  correct            3.8s  
+  64 markupsafe-NEGATE_COND-01      OLD  correct            4.1s  
+  65 markupsafe-NEGATE_COND-02      NEW  correct            4.2s  
+  66 markupsafe-NEGATE_COND-02      OLD  correct            4.7s  
+  67 markupsafe-NEGATE_COND-03      NEW  correct            3.9s  
+  68 markupsafe-NEGATE_COND-03      OLD  correct            4.0s  
+  69 markupsafe-NEGATE_COND-04      NEW  correct            5.9s  
+  70 markupsafe-NEGATE_COND-04      OLD  correct            4.3s  
+  71 markupsafe-NEGATE_COND-05      NEW  correct            4.5s  
+  72 markupsafe-NEGATE_COND-05      OLD  correct            7.5s  
+  73 markupsafe-NEGATE_COND-06      NEW  correct            5.4s  
+  74 markupsafe-NEGATE_COND-06      OLD  correct            6.4s  
+  75 markupsafe-NEGATE_COND-07      NEW  correct            4.0s  
+  76 markupsafe-NEGATE_COND-07      OLD  correct            4.1s  
+  77 markupsafe-NEGATE_COND-08      NEW  correct            4.2s  
+  78 markupsafe-NEGATE_COND-08      OLD  correct            4.9s  
+  79 markupsafe-NEGATE_COND-09      NEW  correct            4.1s  
+  80 markupsafe-NEGATE_COND-09      OLD  correct            4.3s  
+  81 markupsafe-NEGATE_COND-10      NEW  correct            3.9s  
+  82 markupsafe-NEGATE_COND-10      OLD  correct            4.0s  
+  83 markupsafe-NEGATE_COND-11      NEW  correct            4.4s  
+  84 markupsafe-NEGATE_COND-11      OLD  correct            4.0s  
+  85 markupsafe-NEGATE_COND-12      NEW  correct            4.1s  
+  86 markupsafe-NEGATE_COND-12      OLD  correct            4.2s  
+  87 markupsafe-NEGATE_COND-13      NEW  correct            4.3s  
+  88 markupsafe-NEGATE_COND-13      OLD  correct            4.7s  
+  89 markupsafe-NEGATE_COND-14      NEW  correct            5.4s  
+  90 markupsafe-NEGATE_COND-14      OLD  correct            6.7s  
+  91 markupsafe-NEGATE_COND-15      NEW  correct            4.1s  
+  92 markupsafe-NEGATE_COND-15      OLD  correct            4.2s  
+  93 markupsafe-NEGATE_COND-16      NEW  correct            4.1s  
+  94 markupsafe-NEGATE_COND-16      OLD  correct            4.1s  
+  95 markupsafe-NEGATE_COND-17      NEW  correct            4.1s  
+  96 markupsafe-NEGATE_COND-17      OLD  correct            4.5s  
+  97 click-CMP_FLIP-00              NEW  correct           17.2s  
+  98 click-CMP_FLIP-00              OLD  correct           22.9s  
+  99 click-ARITH_SWAP-00            NEW  correct           19.8s  
+ 100 click-ARITH_SWAP-00            OLD  correct           20.3s  
+ 101 click-NEGATE_COND-00           NEW  correct          209.8s  
+ 102 click-NEGATE_COND-00           OLD  correct          335.4s  
+ 103 click-OFF_BY_ONE-00            NEW  correct           55.9s  
+ 104 click-OFF_BY_ONE-00            OLD  correct           77.8s  
+ 105 click-BOOL_RETURN-00           NEW  correct           18.4s  
+ 106 click-BOOL_RETURN-00           OLD  correct           18.2s  
+ 107 click-CMP_FLIP-01              NEW  correct           20.5s  
+ 108 click-CMP_FLIP-01              OLD  correct           21.8s  
+ 109 click-ARITH_SWAP-01            NEW  correct           32.9s  
+ 110 click-ARITH_SWAP-01            OLD  correct           32.2s  
+ 111 click-NEGATE_COND-01           NEW  correct           21.2s  
+ 112 click-NEGATE_COND-01           OLD  correct           18.8s  
+ 113 click-OFF_BY_ONE-01            NEW  correct           20.6s  
+ 114 click-OFF_BY_ONE-01            OLD  correct           20.7s  
+ 115 click-CMP_FLIP-02              NEW  correct           22.5s  
+ 116 click-CMP_FLIP-02              OLD  correct           23.7s  
+ 117 click-ARITH_SWAP-02            NEW  correct          174.0s  
+ 118 click-ARITH_SWAP-02            OLD  correct          305.9s  
+ 119 click-CMP_FLIP-03              NEW  correct           19.7s  
+ 120 click-CMP_FLIP-03              OLD  correct           20.1s  
+ 121 click-ARITH_SWAP-03            NEW  correct           16.5s  
+ 122 click-ARITH_SWAP-03            OLD  correct           16.2s  
+ 123 click-NEGATE_COND-02           NEW  correct           37.0s  
+ 124 click-NEGATE_COND-02           OLD  correct           44.9s  
+ 125 click-OFF_BY_ONE-02            NEW  correct           17.9s  
+ 126 click-OFF_BY_ONE-02            OLD  correct           20.7s  
+ 127 click-BOOL_RETURN-01           NEW  correct           20.6s  
+ 128 click-BOOL_RETURN-01           OLD  correct           15.7s  
+ 129 click-ARITH_SWAP-04            NEW  correct           21.1s  
+ 130 click-ARITH_SWAP-04            OLD  correct           21.3s  
+ 131 click-NEGATE_COND-03           NEW  correct           34.5s  
+ 132 click-NEGATE_COND-03           OLD  correct           38.9s  
+ 133 click-BOOL_RETURN-02           NEW  correct           21.8s  
+ 134 click-BOOL_RETURN-02           OLD  correct           22.9s  
+ 135 click-CMP_FLIP-04              NEW  correct           20.4s  
+ 136 click-CMP_FLIP-04              OLD  correct           17.7s  
+ 137 click-ARITH_SWAP-05            NEW  correct           20.0s  
+ 138 click-ARITH_SWAP-05            OLD  correct           20.4s  
+ 139 click-OFF_BY_ONE-03            NEW  correct           17.7s  
+ 140 click-OFF_BY_ONE-03            OLD  correct           15.3s  
+
+project       mode   cases  correct  wrong  could not  usual s  longest s
+shopcart      NEW        7        7      0          0      7.0       17.5
+shopcart      OLD        7        7      0          0      8.1       12.5
+itsdangerous  NEW       22       22      0          0     11.3       32.2
+itsdangerous  OLD       22       22      0          0     12.5       49.6
+markupsafe    NEW       19       19      0          0      4.1        5.9
+markupsafe    OLD       19       19      0          0      4.2        7.5
+click         NEW       22       22      0          0     20.6      209.8
+click         OLD       22       22      0          0     21.0      335.4
+all           NEW       70       70      0          0     11.0      209.8
+all           OLD       70       70      0          0     12.1      335.4
+all           both     140      140      0          0     11.3      335.4

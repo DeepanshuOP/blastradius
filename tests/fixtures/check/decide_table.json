@@ -1,0 +1,23 @@
+{
+  "written": "by hand, 2026-12-24, before src/check/decide.py existed",
+  "how_a_side_is_read": {
+    "pass": "every run passed (an unexpected pass is a pass)",
+    "fail": "every run failed",
+    "mixed": "at least one pass and at least one fail, or a run that needed a rerun; nothing else",
+    "skip": "every run was skipped",
+    "xfail": "every run failed as expected",
+    "gone": "the test was in none of the runs",
+    "unclear": "anything else"
+  },
+  "columns_now": ["pass", "fail", "mixed", "skip", "xfail", "gone", "unclear"],
+  "rows_before": {
+    "pass":    ["-",     "broken",         "unreliable!", "removed",    "removed",    "removed",    "cannot_tell"],
+    "fail":    ["fixed", "already_broken", "unreliable",  "already_broken", "already_broken", "already_broken", "cannot_tell"],
+    "mixed":   ["-",     "unreliable!",    "unreliable",  "unreliable", "unreliable", "unreliable", "cannot_tell"],
+    "skip":    ["-",     "broken",         "unreliable!", "-",          "-",          "-",          "cannot_tell"],
+    "xfail":   ["fixed", "already_broken", "unreliable",  "-",          "-",          "-",          "cannot_tell"],
+    "gone":    ["-",     "broken",         "unreliable!", "-",          "-",          "cannot_tell", "cannot_tell"],
+    "unclear": ["-",     "cannot_tell",    "cannot_tell", "cannot_tell", "cannot_tell", "cannot_tell", "cannot_tell"]
+  },
+  "note": "'!' means the verdict cannot be CHECKED. '-' means not listed, only counted."
+}
