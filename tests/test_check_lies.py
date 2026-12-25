@@ -23,6 +23,7 @@ EXPECTED = json.loads((FIXTURES / "lies_expected.json").read_text())["scenarios"
 EXPECTED |= json.loads((FIXTURES / "review_expected.json").read_text())["scenarios"]
 EXPECTED |= json.loads((FIXTURES / "later_expected.json").read_text())["scenarios"]
 EXPECTED |= json.loads((FIXTURES / "second_review_expected.json").read_text())["scenarios"]
+EXPECTED |= json.loads((FIXTURES / "third_review_expected.json").read_text())["scenarios"]
 LISTS = ("broken", "already_broken", "unreliable", "removed_or_skipped", "cannot_tell", "fixed")
 SCENARIOS = {}
 
@@ -741,6 +742,158 @@ def stdlib_name_and_child(folder):
     return _child(folder, "src_layout", "[sys.executable, '-c', CODE], cwd=tmp_path", **{"src/secrets.py": "Y = 1\n"})
 
 
+# ---- found by a third review --------------------------------------------------------------------------------------------------
+READS_CONF = "from pathlib import Path\n\nfrom calc import add\n\n\ndef test_reads_conf():\n    assert add(2, 3) == int(Path('data/conf.txt').read_text())\n"
+WITH_CONF = {"calc.py": GOOD, "tests/test_x.py": READS_CONF, "tests/test_fine.py": FINE}
+
+
+def _folder_to_link(folder: Path, target: str, link: str) -> dict:
+    """An uncommitted change moves data/ away and leaves a link to it, while git's index still lists data/conf.txt."""
+    repo = new_project(folder / "proj", {**WITH_CONF, "data/conf.txt": "5"})
+    shutil.move(repo / "data", folder / target)
+    (repo / "data").symlink_to(link.format(folder))
+    write(repo, {"calc.py": BAD})
+    return {"repo": repo}
+
+
+@scenario
+def folder_became_a_link_outside(folder):
+    return _folder_to_link(folder, "shared", "{}/shared")
+
+
+@scenario
+def folder_became_a_link_inside(folder):
+    return _folder_to_link(folder, "proj/kept", "{}/proj/kept")
+
+
+@scenario
+def folder_became_a_relative_link(folder):
+    return _folder_to_link(folder, "shared", "../shared")
+
+
+def _link_to_folder(folder: Path, target: str, link: str, after: dict, before: dict | None = None) -> dict:
+    """An uncommitted change replaces a committed link with a real folder of the same name."""
+    write(folder, {f"{target}/conf.txt": "5"})
+    inside = {"kept/conf.txt": "5"} if target == "proj/kept" else {}
+    if inside:
+        shutil.rmtree(folder / "proj")
+    repo = new_project(folder / "proj", {**WITH_CONF, **inside, **(before or {})})
+    (repo / "data").symlink_to(link.format(folder))
+    commit(repo, "link")
+    (repo / "data").unlink()
+    write(repo, {"calc.py": BAD, **after})
+    return {"repo": repo}
+
+
+@scenario
+def link_became_a_folder(folder):
+    return _link_to_folder(folder, "shared", "{}/shared", {"data/conf.txt": "5\n"})
+
+
+@scenario
+def link_became_a_folder_inside(folder):
+    return _link_to_folder(folder, "proj/kept", "{}/proj/kept", {"data/conf.txt": "5\n"})
+
+
+@scenario
+def relative_link_became_a_folder(folder):
+    return _link_to_folder(folder, "shared", "../shared", {"data/conf.txt": "5\n"})
+
+
+@scenario
+def ignored_file_where_a_link_was(folder):
+    """The old version has a link where an ignored file now has its folder: nothing may be written through it."""
+    return _link_to_folder(folder, "shared", "{}/shared", {"data/local.log": "x", "data/empty/deep.log": "x"},
+                           {**BASIC, "tests/test_x.py": FINE, ".gitignore": "*.log\n"})
+
+
+@scenario
+def new_file_where_a_link_was(folder):
+    """A test fails on both sides, so the new files are tried on the old code, which has a link in their place."""
+    return _link_to_folder(folder, "shared", "{}/shared", {"data/extra.txt": "x"},
+                           {**BASIC, "tests/test_x.py": FINE, "tests/test_old.py": OLD_BUG})
+
+
+def _child_after(folder: Path, change: str) -> dict:
+    return _child(folder, "src_layout", "[sys.executable, '-B', '-c', CODE]",
+                  "import pytest\n    with pytest.MonkeyPatch.context() as m:\n        " + change + "\n        subprocess.run({}, check=True)")
+
+
+@scenario
+def path_removed_by_a_test(folder):
+    return _child_after(folder, "m.delenv('PYTHONPATH', raising=False)")
+
+
+@scenario
+def path_replaced_by_a_test(folder):
+    return _child_after(folder, "m.setenv('PYTHONPATH', 'some/where')")
+
+
+def _neighbour(folder: Path, test: str, where: str = "proj") -> dict:
+    write(folder, {"shared/five.txt": "5"})
+    repo = new_project(folder / where, {"calc.py": GOOD, "tests/test_x.py": "from pathlib import Path\n\nfrom calc import add\n\n\n" + test,
+                                        "tests/test_fine.py": FINE})
+    write(repo, {"calc.py": BAD})
+    return {"repo": repo}
+
+
+IN_SUBTEST = ("def test_many(subtests):\n    with subtests.test(case=1):\n"
+              "        assert add(2, 3) == int(open(Path(__file__).parents[{}] / 'shared' / 'five.txt').read())\n")
+
+
+@scenario
+def neighbour_read_in_a_subtest(folder):
+    return _neighbour(folder, IN_SUBTEST.format(2))
+
+
+@scenario
+def neighbour_looked_for_first(folder):
+    return _neighbour(folder, "def test_reads_shared():\n    f = Path('../shared/five.txt')\n    assert f.is_file()\n    assert add(2, 3) == int(f.read_text())\n")
+
+
+@scenario
+def farther_file_in_a_subtest(folder):
+    return _neighbour(folder, IN_SUBTEST.format(3), "group/proj")
+
+
+@scenario
+def writes_to_a_neighbour(folder):
+    return _neighbour(folder, "def test_writes_shared():\n    Path('../shared/out.txt').write_text('x')\n")
+
+
+@scenario
+def shell_line_is_continued(folder):
+    return _child(folder, "src_layout", "sys.executable + ' \\\\\\n -I -B -c \"' + CODE + '\"', shell=True")
+
+
+@scenario
+def shell_starts_with_redirection(folder):
+    return _child(folder, "src_layout", "'2>/dev/null ' + sys.executable + ' -I -B -c \"' + CODE + '\"', shell=True")
+
+
+@scenario
+def shell_exports_a_longer_path(folder):
+    return _child(folder, "src_layout", "'export PYTHONPATH=$(pwd)/extra:$PYTHONPATH; ' + sys.executable + ' -c \"' + CODE + '\"  # don\\'t skip', shell=True")
+
+
+@scenario
+def script_found_from_another_folder(folder):
+    """./run is looked up in the folder the child starts in, not in the one the test runs in."""
+    script = f"#!{folder / 'py' / 'bin' / 'python'}\nfrom calcpkg import add\nassert add(2, 3) == 5\n"
+    return _child(folder, "src_layout", "['./run'], cwd='scripts', env={'PATH': os.environ['PATH']}",
+                  "os.chmod('scripts/run', 0o755)\n    subprocess.run({}, check=True)", **{"scripts/run": script})
+
+
+@scenario
+def thousands_of_changed_files(folder):
+    return changed(folder, {"calc.py": BAD, **{f"assets/component_library/{n:04}_{'long_name' * 8}.txt": "" for n in range(1500)}})
+
+
+@scenario
+def name_that_is_not_utf8(folder):
+    return changed(folder, {"calc.py": BAD, os.fsdecode(b"caf\xe9.txt"): "x"})
+
+
 # ---- running them all ------------------------------------------------------------------------------------------------------
 class _Pool:
     def __init__(self, root: Path) -> None:
@@ -753,10 +906,11 @@ class _Pool:
         spec = SCENARIOS[name](folder)
         repo, args, may_change = spec.pop("repo"), spec.pop("args", []), spec.pop("may_change", False)
         spec.setdefault("python", PLUGIN_PYTHON if name in NEED_PLUGIN else self.python)
-        before = snapshot(repo)
+        outside = folder / "shared"
+        before, near = snapshot(repo), snapshot(outside)
         code, answer, err = run_check(repo / spec.pop("cwd", "."), *args, tmp=folder / "tmp", **spec)
         after = snapshot(repo)
-        return {"code": code, "answer": answer, "err": err, "untouched": may_change or before == after,
+        return {"code": code, "answer": answer, "err": err, "untouched": may_change or before == after, "near_untouched": snapshot(outside) == near,
                 "left": sorted(p.name for p in (folder / "tmp").glob("blastradius-check-*"))}
 
     def start(self, names: list[str]) -> None:
@@ -809,4 +963,5 @@ def test_scenario(name: str, pool) -> None:
         assert answer["reasons"], "a missing answer must say why"
         assert "problem of its own" not in " ".join(answer["reasons"]), shown
     assert got["untouched"], "the checked project changed"
+    assert got["near_untouched"], "files next to the project changed"
     assert got["left"] == [], "a temporary copy was left behind"

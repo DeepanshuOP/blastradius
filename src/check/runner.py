@@ -215,11 +215,14 @@ class Side:
         real_places = {str(top), str(Path(pj.git(top, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve())}
         source = self.python.source
         env["BR_CHECK_MAIN"] = "1"
-        env["BR_CHECK"] = json.dumps({
+        # In a file: one environment variable holds at most 128 KiB, and a change can have thousands of files.
+        env["BR_CHECK"] = str(here / "config")
+        (here / "config").write_text(json.dumps({
             "events": str(here / "events"), "root": str(root), "real": sorted(real_places), "prefix": str(prefix),
             "other_sources": [source] if source and source != str(top) else [], "names": sorted(self.names),
             "changed": sorted(str(top / p) for p in self.cmp.changed), "installed": self.python.installed,
-            "homes": [str(top), *([source] if source and source != str(top) else [])]}, ensure_ascii=False)
+            "homes": [str(top), *([source] if source and source != str(top) else [])]}, ensure_ascii=False),
+            encoding="utf-8", errors="backslashreplace")     # a name that is not valid text, as an escape Python reads
         return env
 
     def _command(self, here: Path, files: list[str] | None) -> list[str]:
@@ -255,9 +258,8 @@ class Side:
         here.mkdir()
         shutil.copytree(self.clean, root, symlinks=True)
         for f in extra:
-            if not os.path.lexists(root / f):
-                (root / f).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(self.cmp.top / f, root / f, follow_symlinks=False)
+            if pj.through_link(root, f) or not os.path.lexists(root / f):
+                pj.put(self.cmp.top / f, root, f)
         cwd = root / self.folder
         cwd.mkdir(parents=True, exist_ok=True)
         run = Run()
@@ -446,7 +448,7 @@ class Check:
         gone_missing = self.copies.left_out
         helped: set[str] = set()
         silent: set[str] = set()
-        extra = [f for f in self.cmp.uncommitted if (self.cmp.top / f).is_file()]
+        extra = [f for f in self.cmp.uncommitted if (self.cmp.top / f).is_file() and not pj.through_link(self.cmp.top, f)]
         if extra:
             run = self._run(self.old, sorted({_file(c.id) for c in both}), "Trying the old code with your new files", extra)
             states = {c.id: run.state(c.id, c.parent) for c in both}
@@ -470,21 +472,25 @@ class Check:
                 c.doubt = f"fails on both sides, but it looks for {skipped}, which is not copied"
 
     def _missing_outside(self, text: str) -> str | None:
-        """A file a failure could not find that lies next to the project, not in it: the copy has other neighbours."""
-        run_folder = re.compile(re.escape(str(self.old.area)) + r"/(?:old|new)\d+/")
+        """Something next to the project that a failing test looked for: the copy has other neighbours.
+
+        Either a file the failure says it could not find, or a path it names that exists for the project, not the copy.
+        """
+        copy = re.compile(re.escape(str(self.old.area)) + r"/(?:old|new)\d+(?=/|$)")
         for line in text.splitlines():
-            if "No such file or directory" not in line:
-                continue
             for path in re.findall(r"""['"]([^'"]+)['"]""", line):
-                at = run_folder.match(path)
-                if at:
-                    inner = os.path.normpath(path[at.end():])
-                elif not os.path.isabs(path):
-                    inner = os.path.normpath(os.path.join(self.old.name, self.old.folder, path))
-                else:
+                at = copy.match(path)
+                if not at and not os.path.isabs(path) and not path.startswith(".."):
                     continue
-                if inner.split("/")[0] not in (self.old.name, "t", "cache"):
-                    return os.path.normpath(os.path.join(self.cmp.top.parent, inner))
+                root = os.path.join(at.group() if at else str(self.old.area / "old1"), self.old.name)
+                full = os.path.join(root, self.old.folder, path)
+                inner = os.path.relpath(full, root)
+                parts = inner.split("/")
+                if parts[0] != ".." or set(parts) == {".."} or parts[1] in ("t", "cache"):
+                    continue                              # in the copy, a folder around it, or the run's own temporary folder
+                real = os.path.normpath(os.path.join(self.cmp.top, inner))
+                if "No such file or directory" in line and (at or not os.path.isabs(path)) or os.path.lexists(real) and not os.path.lexists(full):
+                    return real
         return None
 
     def _note_time(self) -> None:

@@ -16,6 +16,7 @@ import pytest
 
 from src.check import decide as d
 from src.check import project as pj
+from src.check.runner import Outcome
 from tests.check_projects import (EXAMPLE, FIXTURES, ROOT, commit, example, git, new_project, run_check, snapshot,
                                   user_python, write)
 
@@ -124,6 +125,33 @@ def test_example_project_gives_the_hand_written_answer(tmp_path, python) -> None
     assert set(answer) == {"schema", "verdict", "exit_code", "summary", "compared_with", "project", "python", "changed_files",
                            *d.LISTS, "edited_tests", "notices", "reasons"}
     assert "Running all tests (new code)" in err and "Repeating failing tests, 2 of 3 (old code)" in err
+
+
+def test_every_word_of_schema_1_is_listed_and_no_other_can_appear() -> None:
+    """Agents read these words, so a new or a lost one is a change of the schema.
+
+    The plugin writes words too, so its code is searched as well, and a word nobody listed never gets out.
+    """
+    from src.check import report
+    words = {"pass", "fail", "skip", "xfail", "xpass", "gone", "rerun", "blocked", "unfinished"}
+    assert set(report.OUTCOMES) == words and all(report.OUTCOMES.values())
+    assert set(d.STATES) == words
+    plugin = ast.parse((ROOT / "src/check/plugin/br_check_plugin.py").read_text())
+    said = {word for f in plugin.body if isinstance(f, ast.FunctionDef) and f.name in ("_state", "_fail_state")
+            for r in ast.walk(f) if isinstance(r, ast.Return) for word in _results(r.value)}
+    assert said == {"pass", "fail", "skip", "xfail", "xpass", "rerun", "blocked"}
+    case = d.Case("tests/test_x.py::test_x", ("pass",) * 3, ("flaky",) * 3)
+    outcome = Outcome(d.Decision("CHECKED", {**{k: [] for k in d.LISTS}, d.CANNOT_TELL: [case]}, []))
+    with pytest.raises(ValueError, match="flaky"):
+        report.as_json(outcome)
+
+
+def _results(value: ast.expr) -> list:
+    """The values a returned expression can have: both arms of ``a if test else b``."""
+    if isinstance(value, ast.IfExp):
+        return _results(value.body) + _results(value.orelse)
+    assert isinstance(value, ast.Constant), ast.dump(value)
+    return [value.value]
 
 
 def test_example_project_text_is_the_hand_written_text(tmp_path, python) -> None:
@@ -245,7 +273,8 @@ def ask_guard(tmp_path_factory):
     folder = tmp_path_factory.mktemp("guard")
     cfg = {"root": "/copy", "real": ["/real"], "prefix": sys.prefix, "other_sources": [], "names": [], "changed": [],
            "events": str(folder / "events"), "installed": True, "homes": ["/real"]}
-    env = {"BR_CHECK": json.dumps(cfg), "PYTHONPATH": str(ROOT / "src/check/plugin"), "PATH": os.environ["PATH"]}
+    (folder / "config").write_text(json.dumps(cfg))
+    env = {"BR_CHECK": str(folder / "config"), "PYTHONPATH": str(ROOT / "src/check/plugin"), "PATH": os.environ["PATH"]}
 
     def ask(expression: str) -> str:
         p = subprocess.run([sys.executable, "-B", "-c", f"import os, sys, br_check_guard as g; print({expression})"],
@@ -259,10 +288,14 @@ def test_which_commands_would_start_a_python_nobody_watches(ask_guard) -> None:
     refuse = ["python -I x.py", "python3.11 -BE -c 1", "PYTHONPATH= python x.py", "PYTHONPATH=a python x.py", "env -i python x.py",
               "env -u PYTHONPATH python x.py", "cd /tmp && python -Bs -S x.py", "unset PYTHONPATH; python x.py",
               "export PYTHONPATH=a; python x.py", "sh -c 'python -I x.py'", "echo a | timeout 5 python -I -", "(python -I x.py)",
-              "if true; then python -I x.py; fi", "PYTHONPATH= pytest", "true\npython -I x.py"]
+              "if true; then python -I x.py; fi", "PYTHONPATH= pytest", "true\npython -I x.py", "python \\\n -I x.py",
+              "2>/dev/null python -I x.py", "python 2>&1 -I x.py", "env -i \\\n python x.py", "eval 'python -I x.py'", "echo $(python -I x.py)",
+              "echo `python -I x.py`", "true && { python -I x.py; }", "python --check-hash-based-pycs always -I x.py"]
     allow = ["python x.py -I", "python -m x -S", "python -c 'import x' -E", "python -W error::ImportWarning x.py", "grep -E python -S",
              "python -Werror::SyntaxWarning x.py", "PYTHONPATH=a:$PYTHONPATH python x.py", "PYTHONPATH=a:${PYTHONPATH} python x.py",
-             "echo python -I", "git commit -m 'python -I'", "env A=1 python x.py", "A=1 python x.py", "ls -S | sort", "pytest -E", ""]
+             "echo python -I", "git commit -m 'python -I'", "env A=1 python x.py", "A=1 python x.py", "ls -S | sort", "pytest -E", "",
+             "export PYTHONPATH=$(pwd)/src:$PYTHONPATH; python x.py", "python x.py  # don't -I", "echo a#b; python x.py", "timeout 5 grep python -E f",
+             "python x.py > out.txt 2>&1", "echo '# python -I'"]
     got = ask_guard(f"[g._shell_shut_out(c, False) for c in {refuse + allow!r}]")
     answers = dict(zip(refuse + allow, ast.literal_eval(got)))
     assert [c for c in refuse if not answers[c]] == [] and [c for c in allow if answers[c]] == []

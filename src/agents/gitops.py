@@ -29,7 +29,7 @@ def git(repo: Path | str, *args: str, check: bool = True, env: dict[str, str] | 
     """
     env = dict(os.environ if env is None else env, GIT_TERMINAL_PROMPT="0")
     proc = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, env=env
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, errors="surrogateescape", env=env
     )
     if check and proc.returncode != 0:
         raise GitError(f"git {' '.join(args)} failed: {proc.stderr.strip() or proc.stdout.strip()}")

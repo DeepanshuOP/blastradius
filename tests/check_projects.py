@@ -84,6 +84,8 @@ def site_packages(python: Path) -> Path:
 def snapshot(repo: Path) -> dict:
     """Everything that must not change: every file's content and time, git status, HEAD, branches, worktrees, index."""
     files = {}
+    if not repo.exists():
+        return files
     for p in sorted(repo.rglob("*")):
         info = p.lstat()
         body = os.readlink(p) if p.is_symlink() else hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else ""

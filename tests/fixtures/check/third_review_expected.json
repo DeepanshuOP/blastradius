@@ -1,0 +1,25 @@
+{
+  "written": "by hand, 2026-12-25, after a third review, and before fixing what it found. No scenario may change a file next to the project.",
+  "scenarios": {
+    "folder_became_a_link_outside":   {"verdict": "NOT_READY", "broken": ["test_reads_conf"]},
+    "folder_became_a_link_inside":    {"verdict": "NOT_READY", "broken": ["test_reads_conf"]},
+    "folder_became_a_relative_link":  {"verdict": "NOT_READY", "broken": ["test_reads_conf"]},
+    "link_became_a_folder":           {"verdict": "NOT_READY", "broken": ["test_reads_conf"]},
+    "link_became_a_folder_inside":    {"verdict": "NOT_READY", "broken": ["test_reads_conf"]},
+    "relative_link_became_a_folder":  {"verdict": "NOT_READY", "broken": ["test_reads_conf"]},
+    "ignored_file_where_a_link_was":  {"verdict": "NOT_READY", "broken": ["test_add"]},
+    "new_file_where_a_link_was":      {"verdict": "NOT_READY", "broken": ["test_add"], "already_broken": ["test_old_bug"]},
+    "path_removed_by_a_test":         {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "path_replaced_by_a_test":        {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "neighbour_read_in_a_subtest":    {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_many", "test_many (case=1)"], "note_contains": "outside your project"},
+    "neighbour_looked_for_first":     {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_reads_shared"], "note_contains": "outside your project"},
+    "farther_file_in_a_subtest":      {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_many", "test_many (case=1)"], "note_contains": "outside your project"},
+    "writes_to_a_neighbour":     {"verdict": "COULD_NOT_CHECK", "cannot_tell": ["test_writes_shared"]},
+    "shell_line_is_continued":        {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "shell_starts_with_redirection":  {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "shell_exports_a_longer_path":    {"verdict": "NOT_READY", "broken": ["test_cli"]},
+    "script_found_from_another_folder": {"verdict": "COULD_NOT_CHECK", "reason_contains": "can't be watched"},
+    "thousands_of_changed_files":     {"verdict": "NOT_READY", "broken": ["test_add"]},
+    "name_that_is_not_utf8":          {"verdict": "NOT_READY", "broken": ["test_add"]}
+  }
+}

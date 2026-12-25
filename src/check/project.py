@@ -457,7 +457,22 @@ class Copies:
     skipped: list[str] = field(default_factory=list)       # folders never copied (virtualenvs, caches, node_modules)
 
 
-def _put(src: Path, dst: Path) -> None:
+def through_link(root: Path, path: str) -> bool:
+    """Whether a folder on the way from ``root`` to ``path`` is a link, so that ``path`` really lies somewhere else."""
+    return any((root / folder).is_symlink() for folder in PurePosixPath(path).parents)
+
+
+def put(src: Path, side: Path, path: str) -> None:
+    """Copy one file or link to ``path`` in the copy ``side``.
+
+    A link or file that stands where ``path`` needs a folder is replaced. Writing through such a link would change files
+    outside the copy, perhaps the user's own.
+    """
+    for folder in reversed(PurePosixPath(path).parents[:-1]):
+        if (side / folder).is_symlink() or (side / folder).is_file():
+            (side / folder).unlink()
+            break
+    dst = side / path
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.is_symlink() or dst.exists():
         shutil.rmtree(dst) if dst.is_dir() and not dst.is_symlink() else dst.unlink()
@@ -508,6 +523,10 @@ def _ignored(top: Path, copies: Copies) -> tuple[list[str], list[str]]:
     return files, empty
 
 
+def _blocked(side: Path, path: str) -> bool:
+    return through_link(side, path) or any((side / f).is_file() for f in PurePosixPath(path).parents)
+
+
 def make_copies(cmp: Comparison, area: Path) -> Copies:
     """Build the old and the new version of the project under ``area``.
 
@@ -517,32 +536,33 @@ def make_copies(cmp: Comparison, area: Path) -> Copies:
     head = git(cmp.top, "rev-parse", "HEAD")
     _clone(cmp.top, cmp.base, copies.old)
     _clone(cmp.top, head, copies.new)
+    # git's index still lists the files of a folder that was replaced by a link; they are gone, not behind the link.
     current = {p for p in _listed(cmp.top, "--cached", "--others", "--exclude-standard")
-               if os.path.lexists(cmp.top / p)}
+               if os.path.lexists(cmp.top / p) and not through_link(cmp.top, p)}
     for path in _listed(copies.new, "--cached"):
+        there = copies.new / path
+        became_folder = (there.is_symlink() or there.is_file()) and (cmp.top / path).is_dir() and not (cmp.top / path).is_symlink()
+        if became_folder:
+            current.discard(path)
         if path not in current:
-            (copies.new / path).unlink(missing_ok=True)
+            there.unlink(missing_ok=True)
     for path in sorted(current):
         src = cmp.top / path
         if src.is_dir() and not src.is_symlink():      # a repository inside the repository
             copies.skipped.append(path)
         elif not path.endswith((".pyc", ".pyo")):
-            _put(src, copies.new / path)
+            put(src, copies.new, path)
     ignored, empty = _ignored(cmp.top, copies)
     for path in ignored:
         for side in (copies.old, copies.new):
-            if not os.path.lexists(side / path):
-                try:
-                    _put(cmp.top / path, side / path)
-                except (FileExistsError, NotADirectoryError):   # a file on this side where the other has a folder
-                    copies.left_out.append(path)
+            if _blocked(side, path):                    # a file or link on this side where the other has a folder
+                copies.left_out.append(path)
+            elif not os.path.lexists(side / path):
+                put(cmp.top / path, side, path)
     for path in empty:
         for side in (copies.old, copies.new):
-            if not os.path.lexists(side / path):
-                try:
-                    (side / path).mkdir(parents=True)
-                except (FileExistsError, NotADirectoryError):
-                    pass
+            if not _blocked(side, path) and not os.path.lexists(side / path):
+                (side / path).mkdir(parents=True)
     for side in (copies.old, copies.new):
         _anchor_links(side, cmp.top)
     return copies

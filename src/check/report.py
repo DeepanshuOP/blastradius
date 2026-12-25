@@ -108,9 +108,30 @@ def as_text(outcome: Outcome) -> str:
     return "\n".join(lines)
 
 
+# Schema 1: every word that can stand in before[] and now[], one word per run. A new word needs a new schema number.
+OUTCOMES = {
+    d.PASS: "the test passed",
+    d.FAIL: "the test failed, or its file or the whole test suite could not be loaded",
+    d.SKIP: "the test was skipped",
+    d.XFAIL: "the test failed, and is marked as expected to fail",
+    d.XPASS: "the test passed, although it is marked as expected to fail",
+    d.GONE: "the test does not exist in this version",
+    d.RERUN: "the test gave different results when it was run again within one run, for example by a rerun plugin",
+    d.BLOCKED: "the test failed after BlastRadius stopped it from changing the real project",
+    d.UNFINISHED: "the run ended before this test gave a result",
+}
+
+
 def as_json(outcome: Outcome) -> dict:
-    """The report agents read (schema 1)."""
+    """The report agents read (schema 1). The words in ``before`` and ``now`` are those of ``OUTCOMES``.
+
+    Raises:
+        ValueError: A test has an outcome that schema 1 does not know.
+    """
     dec, cmp = outcome.decision, outcome.cmp
+    unknown = {word for k in d.LISTS for c in dec.lists[k] for word in (*c.before, *c.now)} - OUTCOMES.keys()
+    if unknown:
+        raise ValueError(f"outcomes that are not part of schema 1: {', '.join(sorted(unknown))}")
     return {
         "schema": 1, "verdict": dec.verdict, "exit_code": dec.exit_code, "summary": summary(outcome),
         "compared_with": {"commit": cmp.base, "why": cmp.why} if cmp else None,
@@ -122,4 +143,4 @@ def as_json(outcome: Outcome) -> dict:
     }
 
 
-__all__ = ["SUITE", "as_json", "as_text", "name_cases", "summary"]
+__all__ = ["OUTCOMES", "SUITE", "as_json", "as_text", "name_cases", "summary"]

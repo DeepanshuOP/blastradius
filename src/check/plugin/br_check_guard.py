@@ -27,7 +27,9 @@ if os.environ.pop("BR_CHECK_MAIN", None):
 
 MARK = "BlastRadius stopped a test from changing your real project"
 _EACCES = 13                              # errno.EACCES, the same on Linux and macOS
-_CFG = eval(os.environ["BR_CHECK"], {"__builtins__": {}, "true": True, "false": False})  # our own JSON
+_ENV = os.environ["BR_CHECK"]             # the file with our settings
+with open(_ENV, encoding="utf-8") as _f:
+    _CFG = eval(_f.read(), {"__builtins__": {}, "true": True, "false": False})  # our own JSON
 ROOT = _CFG["root"]                       # the temporary copy (resolved path)
 _REAL = tuple(_CFG["real"])               # the real project (and its git folder), resolved
 _PREFIX = _CFG["prefix"]                  # the Python environment, which may sit inside the real project
@@ -98,13 +100,15 @@ _BEFORE = ("env", "exec", "command", "nohup", "time", "timeout", "nice", "setsid
            "pipenv", "hatch", "pdm", "do", "then", "else", "if", "while", "until", "!", "{")   # another program may follow
 
 
-def _python_kind(word):
+def _python_kind(word, folder=""):
     """"python" for Python itself, "script" for a script Python runs, None for anything else."""
     name = os.path.basename(word)
     for known in ("python", "pypy"):
         if name.startswith(known) and not name[len(known):].strip("0123456789.t"):
             return "python"
-    path = word if os.sep in word else os.path.join(_PREFIX, "bin", word)
+    if word.startswith("$") and "PY" in word.upper():         # $PYTHON, $(which python)
+        return "python"
+    path = os.path.join(folder, word) if os.sep in word else os.path.join(_PREFIX, "bin", word)
     if not os.path.isfile(path):
         return None
     try:
@@ -122,6 +126,8 @@ def _own_flags_keep_out(args):
         if not a.startswith("-") or a == "-":
             return False
         if a.startswith("--"):
+            if a == "--check-hash-based-pycs":
+                next(args, None)
             continue
         for i, letter in enumerate(a[1:], 2):
             if letter in "IES":
@@ -141,9 +147,9 @@ def _drops(word):
     return bool(sep) and (name == "BR_CHECK" or name == "PYTHONPATH" and "$PYTHONPATH" not in value and "${PYTHONPATH" not in value)
 
 
-def _command_shut_out(words, lost):
+def _command_shut_out(words, lost, folder=""):
     """Whether one command starts a Python that will not load this file; ``lost``: its environment already does that."""
-    seen_env = False
+    seen_env = started_by = False
     for i, word in enumerate(words):
         name = os.path.basename(word)
         if name in _SHELLS:
@@ -151,62 +157,157 @@ def _command_shut_out(words, lost):
                 if a.startswith("-") and not a.startswith("--") and "c" in a:
                     return k + 1 < len(words) and _shell_shut_out(words[k + 1], lost)
             return False
-        kind = _python_kind(word)
+        if name == "eval":
+            return _shell_shut_out(" ".join(words[i + 1:]), lost)
+        kind = _python_kind(word, folder)
         if kind:
             return lost or kind == "python" and _own_flags_keep_out(words[i + 1:])
         if name in _BEFORE:
             seen_env |= name == "env"
+            started_by = True
         elif "=" in word and word.partition("=")[0].isidentifier():
             lost |= _drops(word)
         elif seen_env and (word in ("-i", "-", "--ignore-environment") or word in ("PYTHONPATH", "BR_CHECK") or
                            word.startswith(("-u", "--unset=")) and word.endswith(("PYTHONPATH", "BR_CHECK"))):
             lost = True
-        elif i == 0:
+        elif not (started_by and (word.startswith("-") or words[i - 1].startswith("-") or word == "run"
+                                  or word[0:1].isdigit())):       # options of the program before, and their values
             return False                  # an ordinary program; its arguments are not commands
     return False
 
 
+def _until(text, i, end):
+    """The place of the closing ``end`` for the text that starts at ``i``, past quotes and inner parentheses."""
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            i += 1
+        elif c == end and not depth:
+            return i
+        elif end == ")" and c == "'":
+            i = text.index("'", i + 1)
+        elif end == ")" and c == '"':
+            i = _until(text, i + 1, '"')
+        elif c == "$" and text[i + 1:i + 2] == "(":
+            i = _until(text, i + 2, ")")
+        elif end == ")" and c in "()":
+            depth += 1 if c == "(" else -1
+        i += 1
+    raise ValueError(end)
+
+
+def _shell_commands(text):
+    """The commands of a shell line as lists of words, without redirections and comments, and what is inside $( ) and ` `."""
+    text = text.replace("\\\n", "")
+    commands, inner, word, target, ends, i = [[]], [], None, False, [], 0
+
+    def close():
+        nonlocal word, target
+        if word is not None and not target:
+            commands[-1].append(word)
+        elif word is not None and target == "<<":
+            ends.append(word.lstrip("-"))
+        if word is not None:
+            word, target = None, False
+
+    def substitution(i):
+        """Notes a $( ) or ` ` that starts at ``i``; the place after it, or None."""
+        if text[i] == "`" or text[i:i + 2] == "$(":
+            start = i + (1 if text[i] == "`" else 2)
+            stop = _until(text, start, "`" if text[i] == "`" else ")")
+            inner.append(text[start:stop])
+            return stop + 1
+        return None
+
+    while i < len(text):
+        c = text[i]
+        past = substitution(i)
+        if past:
+            word, i = (word or "") + "$(" + inner[-1] + ")", past
+        elif c == "'":
+            stop = text.index("'", i + 1)
+            word, i = (word or "") + text[i + 1:stop], stop + 1
+        elif c == '"':
+            word, i = word or "", i + 1
+            stop = _until(text, i, '"')
+            while i < stop:
+                past = substitution(i)
+                if past:
+                    word, i = word + "$(" + inner[-1] + ")", past
+                    continue
+                if text[i] == "\\" and text[i + 1] in '\\"$`':
+                    i += 1
+                word, i = word + text[i], i + 1
+            i = stop + 1
+        elif c == "\\":
+            word, i = (word or "") + text[i + 1:i + 2], i + 2
+        elif c == "#" and word is None:
+            while i < len(text) and text[i] != "\n":
+                i += 1
+        elif c in "<>" or text[i:i + 2] == "&>":
+            if word is not None and word.isdigit():
+                word = None                               # 2> and the like
+            close()
+            stop = i
+            while stop < len(text) and text[stop] in "<>&|":
+                stop += 1
+            target, i = text[i:stop], stop
+        elif c in ";|&()\n":
+            close()
+            target = False
+            commands.append([])
+            i += 1
+            while c == "\n" and ends:                      # the text of a << document is no command
+                line, _, _ = text[i:].partition("\n")
+                i = min(len(text), i + len(line) + 1)
+                if line.strip() == ends[0] or i >= len(text):
+                    ends.pop(0)
+        else:
+            if c in " \t\r":
+                close()
+            else:
+                word = (word or "") + c
+            i += 1
+    close()
+    return commands, inner
+
+
 def _shell_shut_out(text, lost):
     """The same for a whole shell command line."""
-    import shlex
-
-    lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
-    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
     try:
-        words = [w.strip("`") for w in lexer]
-    except ValueError:
-        return "python" in text
-    command = []
-    for word in words + [";"]:
-        if not word or word.strip("();|&\n"):
-            command.append(word)
-            continue
+        commands, inner = _shell_commands(text)
+    except (ValueError, IndexError):
+        return "python" in text           # not a command line this can read
+    for command in commands:
         if _command_shut_out(command, lost):
             return True
         if command and (command[0] in ("export", "unset") or all("=" in w for w in command)):      # stays for what follows
             lost |= any(_drops(w) or command[0] == "unset" and w in ("PYTHONPATH", "BR_CHECK") for w in command)
-        command = []
-    return False
+    return any(_shell_shut_out(part, lost) for part in inner)
 
 
-def _shut_out(program, args, env):
+def _lost(env):
+    """Whether a child with this environment (None: ours) will not load this file. A test may have changed ours."""
+    try:
+        env = {os.fsdecode(k): os.fsdecode(v) for k, v in dict(os.environ if env is None else env).items()}
+    except (TypeError, ValueError):
+        env = {}
+    return env.get("BR_CHECK") != _ENV or \
+        os.path.dirname(os.path.abspath(__file__)) not in env.get("PYTHONPATH", "").split(os.pathsep)
+
+
+def _shut_out(program, args, env, folder=None):
     """Whether a new process is a Python, or starts one, that will not load this file."""
     if isinstance(args, (str, bytes, os.PathLike)):
         args = [args]
     try:
         words = [os.fsdecode(a) for a in args]
         words[:1] = [os.fsdecode(program) if program else words[0]]
+        folder = os.fsdecode(folder or "")
     except (TypeError, IndexError):
         return False
-    lost = False
-    if env is not None:
-        try:
-            env = {os.fsdecode(k): os.fsdecode(v) for k, v in dict(env).items()}
-        except (TypeError, ValueError):
-            env = {}
-        lost = env.get("BR_CHECK") != os.environ.get("BR_CHECK") or os.path.dirname(os.path.abspath(__file__)) not in \
-            env.get("PYTHONPATH", "").split(os.pathsep)
-    return _command_shut_out(words, lost)
+    return _command_shut_out(words, _lost(env), folder)
 
 
 def _start(shut_out, args):
@@ -228,11 +329,11 @@ def _audit(event, args):
         else:
             _read(path)
     elif event == "subprocess.Popen":
-        _start(_shut_out(args[0], args[1] or [args[0]], args[3]), args[1] or [args[0]])
+        _start(_shut_out(args[0], args[1] or [args[0]], args[3], args[2]), args[1] or [args[0]])
     elif event in ("os.posix_spawn", "os.exec"):
         _start(_shut_out(args[0], args[1], args[2]), args[1])
     elif event == "os.system":
-        _start(_shell_shut_out(os.fsdecode(args[0]), False), os.fsdecode(args[0]))
+        _start(_shell_shut_out(os.fsdecode(args[0]), _lost(None)), os.fsdecode(args[0]))
     elif event in _FOLLOWS:
         for i in _FOLLOWS[event]:
             path = _text(args[i])

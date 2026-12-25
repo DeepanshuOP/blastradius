@@ -80,7 +80,9 @@ def main(argv: list[str] | None = None) -> int:
             for s, handler in old.items():
                 signal.signal(s, handler)
     report.name_cases(outcome.decision)
-    print(json.dumps(report.as_json(outcome), indent=2) if args.json else report.as_text(outcome))
+    text = json.dumps(report.as_json(outcome), indent=2) if args.json else report.as_text(outcome)
+    shown = sys.stdout.encoding or "utf-8"
+    print(text.encode(shown, "backslashreplace").decode(shown))      # a file name need not be valid text
     return outcome.decision.exit_code
 
 

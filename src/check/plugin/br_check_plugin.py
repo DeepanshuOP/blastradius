@@ -150,7 +150,7 @@ def pytest_runtest_logreport(report):
         while name in _test["subs"]:
             n += 1
             name = "%s #%d" % (sub, n)
-        _test["subs"][name] = [_fail_state(text) if state == "fail" else state, message]
+        _test["subs"][name] = [_fail_state(text) if state == "fail" else state, message, text]
         return
     if report.when == "setup":
         if _test["attempts"]:
@@ -174,16 +174,17 @@ def pytest_runtest_logfinish(nodeid, location):
     if final is None:
         return                            # no result reported: the parent sees a test that never finished
     # pytest fails a test whose subtests failed, but only marks its report after this plugin has seen it.
-    bad = [s for s, _ in _test["subs"].values() if s in ("fail", "blocked")]
+    bad = [s for s, _, _ in _test["subs"].values() if s in ("fail", "blocked")]
     if final == "fail":
         final = _fail_state(_test["text"])
     elif bad and final == "pass":
         final = "fail" if "fail" in bad else "blocked"
         _test["message"] = "%d of its subtests failed" % len(bad)
+        _test["text"] = "\n".join(t for _, _, t in _test["subs"].values() if t)
     elif _test["reran"]:
         final = "rerun"
-    for name, (state, message) in _test["subs"].items():
-        _emit(e="done", id="%s %s" % (_now["id"], name), state=state, message=message, text="", error="",
+    for name, (state, message, text) in _test["subs"].items():
+        _emit(e="done", id="%s %s" % (_now["id"], name), state=state, message=message, text=text, error="",
               parent=_now["id"])
     _emit(e="done", id=_now["id"], state=final, message=_test["message"], text=_test["text"], error=_test["error"],
           parent=None)
