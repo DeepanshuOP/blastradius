@@ -430,18 +430,67 @@ def test_the_project_is_not_touched(claude) -> None:
     assert everything() == before
 
 
-@pytest.mark.parametrize("version", ["3.9", "3.10", "3.11", "3.14"])
-def test_it_needs_no_installed_package(claude, tmp_path, version) -> None:
-    """Nothing but Python itself: no site-packages, so a package the check came to need would be missed here."""
+def installed(version: str) -> str:
+    """This computer's Python of that version, or skip."""
     found = next((p for p in (shutil.which(f"python{version}"), shutil.which("python3")) if p and
                   subprocess.run([p, "-c", f"import sys; sys.exit(sys.version_info[:2] != {tuple(map(int, version.split('.')))})"]).returncode == 0), None)
-    if not found:
-        pytest.skip(f"no Python {version} here")
+    return found or pytest.skip(f"no Python {version} here")
+
+
+@pytest.mark.parametrize("version", ["3.9", "3.10", "3.11", "3.14"])
+def test_it_needs_no_installed_package(claude, version) -> None:
+    """Nothing but Python itself: no site-packages, so a package the check came to need would be missed here."""
+    found = installed(version)
     claude.start()
     write(claude.project, {"calc.py": BAD})
     event = json.dumps({"session_id": claude.session, "cwd": str(claude.cwd), "prompt_id": "m1"})
     p = claude.run([found, "-I", "-S", str(claude.plugin / "scripts" / "plugin.py"), "stop"], event)
     assert blocked(json.loads(p.stdout)), p.stderr
+
+
+@pytest.mark.parametrize("version", ["3.9", "3.10", "3.14"])
+def test_every_python_gives_the_same_answer(plugin, python, tmp_path, version) -> None:
+    """The whole answer for the example project, against the one from Python 3.11."""
+    project = example(tmp_path / "shop")
+    claude = Claude(plugin, project, tmp_path / "data", python)
+
+    def answer(of: str) -> dict:
+        claude.env["TMPDIR"] = str(tmp_path / of)               # the example's unreliable test counts its runs there
+        (tmp_path / of).mkdir()
+        p = claude.run([installed(of), "-I", "-S", str(plugin / "scripts" / "plugin.py"), "check", str(claude.data), "--json"])
+        return json.loads(re.sub(r'("[a-z_]*seconds": )[\d.]+', r"\g<1>0", p.stdout[p.stdout.index("{"):]))
+
+    old, new = answer(version), answer("3.11")
+    assert new["verdict"] == "NOT_READY"
+    assert old == new
+
+
+def test_the_module_list_for_python_3_9(plugin) -> None:
+    """Python has its own list from 3.10 on, so the one read from the folder is compared there."""
+    code = "import sys; sys.path.insert(0, sys.argv[1]); import older_python as o; a, b = o.stdlib_names(), sys.stdlib_module_names; " \
+           "print(sorted(b - a), sorted(n for n in a - b if n[0] != '_'))"
+    p = subprocess.run([installed("3.10"), "-I", "-c", code, str(plugin / "scripts")], capture_output=True, text=True)
+    assert p.stdout.strip() == "[] ['xxsubtype']", p.stderr
+
+
+@pytest.mark.parametrize("there, used", [(["3.9", "3.14"], "3.14"), (["3.9", "3.10"], "3.9 or 3.10"), (["3.8"], None)])
+def test_it_takes_the_newest_kind_of_python_there_is(claude, tmp_path, there, used) -> None:
+    """Stand-ins that say their version and stop: only the choice run.sh makes is tested here."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("sh", "dirname", "mkdir", "cat", "touch"):
+        (tools / name).symlink_to(shutil.which(name))
+    for version in there:
+        (tools / f"python{version}").write_text(
+            f"#!/bin/sh\n[ \"$2\" = -c ] || {{ echo used {version}; exit; }}\n"
+            f"case \"$3\" in *'(3, 11)'*) [ {version[2:]} -ge 11 ];; *'(3, 9)'*) [ {version[2:]} -ge 9 ];; *) exit 1;; esac\n")
+        (tools / f"python{version}").chmod(0o755)
+    claude.env.update(PATH=str(tools), HOME=str(tmp_path))
+    out = claude.check().strip()
+    if used is None:
+        assert "It needs Python 3.9 or newer, and there is none" in out
+    else:
+        assert out.removeprefix("used ") in used
 
 
 def test_a_folder_that_is_not_a_build_is_left_alone(tmp_path) -> None:

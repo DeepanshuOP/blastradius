@@ -9,12 +9,12 @@ It runs your tests on the code from the start of the session and on the code now
 In a terminal:
 
 ```
-claude plugin install blastradius --marketplace DeepanshuOP/blastradius-claude-code
+claude plugin install blastradius --marketplace DeepanshuOP/blastradius-check
 ```
 
 Then start a new Claude Code session in your project's folder. There is nothing to set up.
 
-You need Linux, macOS or WSL, git, Python 3.11 or newer, and a project tested with [pytest](https://docs.pytest.org).
+You need Linux, macOS or WSL, git, Python 3.9 or newer, and a project tested with [pytest](https://docs.pytest.org).
 
 ## Know this first: it runs your tests without asking
 
@@ -59,4 +59,4 @@ To check at any time, type:
 claude plugin uninstall blastradius@blastradius
 ```
 
-MIT licence. Written in [DeepanshuOP/blastradius](https://github.com/DeepanshuOP/blastradius) under `integrations/claude-code`, where its tests are; please report problems there.
+MIT licence; `lib/tomli` is [tomli](https://github.com/hukkin/tomli), under its own MIT licence. Written in [DeepanshuOP/blastradius](https://github.com/DeepanshuOP/blastradius) under `integrations/claude-code`, where its tests are; please report problems there.

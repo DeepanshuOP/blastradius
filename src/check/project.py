@@ -481,7 +481,7 @@ def put(src: Path, side: Path, path: str) -> None:
     A link or file that stands where ``path`` needs a folder is replaced. Writing through such a link would change files
     outside the copy, perhaps the user's own.
     """
-    for folder in reversed(PurePosixPath(path).parents[:-1]):
+    for folder in reversed(list(PurePosixPath(path).parents)[:-1]):
         if (side / folder).is_symlink() or (side / folder).is_file():
             (side / folder).unlink()
             break

@@ -29,6 +29,10 @@ sys.path.insert(0, str(HERE.parent / "lib"))
 # The check refuses its own Python and takes it off the tests' PATH, so that nobody's tests run in BlastRadius's
 # environment. The plugin has no environment: the Python running this may well be the person's own.
 sys.prefix = str(HERE)
+if sys.version_info < (3, 11):
+    sys.path.insert(0, str(HERE))
+    import older_python
+    older_python.prepare()
 
 from src.check import cli  # noqa: E402
 from src.check import project as pj  # noqa: E402

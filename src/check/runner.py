@@ -411,7 +411,7 @@ class Check:
 
     def _candidates(self) -> set[str]:
         return {i for i, (b, n) in self._pairs().items()
-                if any(self._needs_repeats(x, y) for x, y in zip(b, n, strict=True))} | self._maybe_hidden()
+                if any(self._needs_repeats(b[k], n[k]) for k in range(max(len(b), len(n))))} | self._maybe_hidden()
 
     def _maybe_hidden(self) -> set[str]:
         """Tests that pass now, but whose old version did not pass every time on the new code."""
