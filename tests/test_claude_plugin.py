@@ -50,6 +50,7 @@ class Claude:
         hook = self.hooks[name][0]["hooks"][0]
         p = self.run([hook["command"], *(a.replace("${CLAUDE_PLUGIN_ROOT}", str(self.plugin)) for a in hook["args"])], json.dumps(event))
         assert p.returncode == 0, p.stderr
+        self.progress = p.stderr
         return json.loads(p.stdout) if p.stdout.strip() else {}
 
     def start(self) -> "Claude":
@@ -257,19 +258,121 @@ def test_no_check_in_plan_mode_or_while_a_helper_works(claude) -> None:
     assert blocked(claude.stop(background_tasks=[{"id": "2", "type": "shell", "status": "running", "description": "dev server"}]))
 
 
-def test_a_slow_project_is_told_and_then_not_waited_for(claude, plugin, tmp_path) -> None:
-    write(claude.project, {"tests/test_slow.py": "import time\n\n\ndef test_slow():\n    time.sleep(100)\n"})
+# ---- projects whose tests need more time than there is (D-75) ---------------------------------------------------------------
+def slow_project(claude, plugin, folder: Path, wait: int, files: int, seconds: float) -> None:
+    """The example project with more test files that have nothing to do with it, and a plugin that waits less long."""
+    write(claude.project, {f"tests/test_other_{n:02}.py": f"import time\n\n\ndef test_other_{n}():\n    time.sleep({seconds})\n" for n in range(files)})
     commit(claude.project)
-    claude.plugin = patched(plugin, tmp_path / "hurried", "WAIT = 120 ", "WAIT = 4 ")
+    claude.plugin = patched(plugin, folder, "WAIT = 120 ", f"WAIT = {wait} ")
+
+
+def notes(claude) -> dict:
+    return json.loads((claude.data / "sessions" / f"{claude.session}.json").read_text())
+
+
+def known_slow(claude) -> None:
+    """As after a check in this session that did not finish."""
+    claude.start()
+    (claude.data / "sessions" / f"{claude.session}.json").write_text(json.dumps(notes(claude) | {"slow": True}))
+
+
+def test_a_slow_project_gets_its_related_tests_and_is_remembered(claude, plugin, tmp_path) -> None:
+    slow_project(claude, plugin, tmp_path / "hurried", 75, 30, 3)
+    claude.start()
+    write(claude.project, {"calc.py": BAD})
+    first = claude.stop()
+    assert "Running all tests" in claude.progress
+    assert blocked(first) and "tests/test_calc.py::test_add: worked before, fails now" in first["reason"] and "of 31 tests" in first["reason"]
+    again = said(claude.stop())
+    assert again.startswith("BlastRadius: NOT READY. Failing now, and not when this session started: test_add. Only ") and again.endswith(" of 31 tests were run, so there may be more.")
+    git(claude.project, "checkout", "--quiet", "--", "calc.py")
+    claude.session = "another-one"
+    claude.start()
+    write(claude.project, {"calc.py": BAD})
+    assert blocked(claude.stop())
+    assert "Running all tests" not in claude.progress
+    mark = next((claude.data / "slow").iterdir())
+    os.utime(mark, (0, mark.stat().st_mtime - 8 * 86400))        # more than a week later the project has become fast
+    for n in range(30):
+        (claude.project / f"tests/test_other_{n:02}.py").write_text("def test_quick():\n    pass\n")
+    git(claude.project, "checkout", "--quiet", "--", "calc.py")
+    commit(claude.project)
+    claude.session = "a-third-one"
+    claude.start()
+    write(claude.project, {"calc.py": GOOD + "\n"})
+    assert "CHECKED. Nothing that worked" in said(claude.stop())
+    assert "Running all tests" in claude.progress and not mark.exists()
+
+
+def test_a_part_is_explained_once_and_then_told_in_one_line(claude, plugin, tmp_path) -> None:
+    slow_project(claude, plugin, tmp_path / "same", 120, 8, 0)
+    known_slow(claude)
+    write(claude.project, {"calc.py": GOOD + "\n"})
+    assert said(claude.stop()) == (
+        "BlastRadius: COULD NOT CHECK everything, so something may still be broken. This project's tests need more than the 2 minutes an automatic check "
+        "waits, so only the ones most related to this change were run: 1 of 9. Nothing that worked when this session started is broken in those. "
+        "To check everything, type /blastradius:check")
+    for n in range(2, 4):
+        write(claude.project, {"calc.py": GOOD + "\n" * n})
+        assert said(claude.stop()) == ("BlastRadius: COULD NOT CHECK everything: only 1 of 9 tests were run. "
+                                       "Nothing that worked when this session started is broken in those.")
+
+
+def test_what_was_broken_runs_first_until_it_works(claude, plugin, tmp_path) -> None:
+    """A break in a test that nothing links to the change: after the fix, exactly that test has to run again."""
+    write(claude.project, {"app.py": "import calc\n\n\ndef start():\n    return calc.add(2, 3)\n", "tests/test_calc.py": "def test_nothing():\n    pass\n",
+                           "tests/test_zzz.py": "import app\n\n\ndef test_through_app():\n    assert app.start() == 5\n"})
+    slow_project(claude, plugin, tmp_path / "same", 120, 8, 0)
+    known_slow(claude)
+    file = claude.data / "sessions" / f"{claude.session}.json"
+    file.write_text(json.dumps(notes(claude) | {"broken": ["tests/test_zzz.py"]}))
+    write(claude.project, {"calc.py": BAD})
+    assert blocked(claude.stop())
+    write(claude.project, {"calc.py": BAD + "\n"})
+    assert "test_through_app" in claude.stop().get("reason", "")
+    write(claude.project, {"calc.py": GOOD + "\n"})
+    assert "COULD NOT CHECK everything" in said(claude.stop())
+    assert notes(claude)["broken"] == []
+
+
+def test_when_not_even_one_test_fits_it_stops_trying(claude, plugin, tmp_path) -> None:
+    write(claude.project, {"tests/test_calc.py": TEST.replace("    assert", "    import time\n    time.sleep(100)\n    assert")})
+    slow_project(claude, plugin, tmp_path / "hurried", 6, 1, 100)
     claude.env["TMPDIR"] = str(tmp_path / "tmp")
     (tmp_path / "tmp").mkdir()
     claude.start()
-    write(claude.project, {"calc.py": GOOD + "\n"})
-    assert "To check anyway, type /blastradius:check" in said(claude.stop())
+    results = []
+    for n in range(3):
+        write(claude.project, {"calc.py": BAD + "#" * n + "\n"})
+        results.append(claude.stop())
+    assert "To check anyway, type /blastradius:check" in said(results[0])
+    assert results[1:] == [{}, {}] and "Running" not in claude.progress
     assert list((tmp_path / "tmp").iterdir()) == []
-    assert json.loads(next(claude.data.glob("sessions/*.json")).read_text())["slow"]
+
+
+def test_nothing_reads_what_the_person_writes(claude) -> None:
+    assert claude.hooks.keys() == {"SessionStart", "Stop"}
+
+
+def test_added_in_the_middle_of_a_session(claude) -> None:
+    """No start was saved. What Claude committed before is not compared, so that has to be said, once."""
+    write(claude.project, {"calc.py": BAD, "tests/test_fine.py": "def test_fine():\n    pass\n"})
+    short = commit(claude.project)[:7]
+    late = (f"BlastRadius was added after this session started, so it compares with your last commit, {short}. "
+            "Anything committed earlier in this session isn't included.")
+    assert said(claude.stop()) == f"BlastRadius: {late}"
+    write(claude.project, {"calc.py": BAD + "\n"})
+    assert said(claude.stop()) == f"BlastRadius: CHECKED. Nothing that worked at commit {short} is broken. 1 test was already failing then and still fails."
+
+
+def test_added_in_the_middle_with_changes_that_are_not_committed(claude) -> None:
     write(claude.project, {"calc.py": BAD})
-    assert claude.stop() == {}
+    first = claude.stop()
+    assert blocked(first) and "start of this session" not in first["reason"]
+    text = said(claude.stop())
+    assert "Failing now, and not at commit " in text and "BlastRadius was added after this session started" in text
+    write(claude.project, {"calc.py": GOOD + "\n"})
+    assert "was added" not in said(claude.stop())
 
 
 def test_a_check_stopped_from_outside_is_made_up_for(claude) -> None:
@@ -298,7 +401,6 @@ def test_the_start_is_saved_once(claude) -> None:
     claude.start()
     write(claude.project, {"calc.py": BAD})
     commit(claude.project)
-    claude.hook("UserPromptSubmit", prompt="and now?")
     claude.hook("SessionStart", source="resume")
     claude.hook("SessionStart", source="compact")
     assert blocked(claude.stop())
