@@ -2,7 +2,11 @@
   "written": "by hand, 2026-12-27, before src/check could run a part of the tests. tests: how many ran on both sides; ran/of: the test files that ran to their end, and all there are, deleted ones included; null: everything ran, so nothing is said about a part. Lists not named here must be empty.",
   "changed": "2026-12-27, before the exam: at first the best 5 files always ran. Deepanshu asked to stop once the files with a real link have run, so now 5 files run only when none has a link. That changes ran in most lines, and everything_ran needs a project whose tests are all linked. No verdict changed.",
   "changed_again": "2026-12-27, after the first exam had started: finding every test took 28 of 61 seconds on this repository, finding the files takes 1. So the total is now given in test files. Verdicts and lists did not change.",
+  "added": "2026-12-27, before the code: time_to_repeat_one, the_one_repeated_is_unreliable and time_to_repeat_all. When not every failing test can be repeated in the time left, the quickest are repeated, and the others are never blamed.",
   "scenarios": {
+    "time_to_repeat_one": {"verdict": "NOT_READY", "broken": ["test_quick"], "cannot_tell": ["test_slow"], "tests": 2, "ran": 1, "of": 9},
+    "the_one_repeated_is_unreliable": {"verdict": "COULD_NOT_CHECK", "unreliable": ["test_quick"], "cannot_tell": ["test_slow"], "tests": 2, "ran": 1, "of": 9},
+    "time_to_repeat_all": {"verdict": "NOT_READY", "broken": ["test_quick", "test_slow"], "tests": 2, "ran": 1, "of": 9},
     "related_break": {"verdict": "NOT_READY", "broken": ["test_add"], "ran": 1, "of": 9, "reason": "Only 1 test was run, from 1 of 9 test files, the ones most related to this change.", "tests": 1},
     "nothing_related_broke": {"verdict": "COULD_NOT_CHECK", "ran": 1, "of": 9, "reason": "Only 1 test was run, from 1 of 9 test files, the ones most related to this change. Nothing that worked before is broken in those.", "tests": 1},
     "break_outside_the_part": {"verdict": "COULD_NOT_CHECK", "ran": 1, "of": 9, "reason": "Only 1 test was run, from 1 of 9 test files, the ones most related to this change. Nothing that worked before is broken in those.", "tests": 1},

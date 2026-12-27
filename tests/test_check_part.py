@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from src.check import project as pj
-from src.check import related
+from src.check import related, runner
 from tests.check_projects import FIXTURES, new_project, run_check, snapshot, user_python, write
 
 EXPECTED = json.loads((FIXTURES / "part_expected.json").read_text())["scenarios"]
@@ -36,7 +36,19 @@ FAR = {**BASIC, "app.py": "import calc\n\n\ndef start():\n    return calc.add(2,
 THROUGH = "import app\n\n\ndef test_through_app():\n    assert app.start() == 5\n"
 del FAR["tests/test_other_08.py"]
 FAR["tests/test_zzz.py"] = THROUGH
+FLIPS = ("import tempfile\nfrom pathlib import Path\n\n\ndef sometimes():\n    f = Path(tempfile.gettempdir()) / 'runs'\n"
+         "    n = int(f.read_text()) if f.exists() else 0\n    f.write_text(str(n + 1))\n    return n % 2 == 1\n")
+# The slow test comes first in the file; both fit once on each side in 40 seconds, but not three times.
+QUICK_AND_SLOW = ("import time\n\nfrom calc import add, sometimes\n\n\ndef test_slow():\n    time.sleep({0})\n    assert add(2, 3) == 5\n\n\n"
+                  "def test_quick():\n    assert {1}\n")
+STEADY = "\n\ndef sometimes():\n    return True\n"
 SCENARIOS = {
+    "time_to_repeat_one": ({**BASIC, "calc.py": GOOD + STEADY, "tests/test_calc.py": QUICK_AND_SLOW.format(8, "add(1, 1) == 2")},
+                           {"calc.py": BAD + STEADY}, ["--related", "--total-timeout", "40"]),
+    "the_one_repeated_is_unreliable": ({**BASIC, "calc.py": GOOD + STEADY, "tests/test_calc.py": QUICK_AND_SLOW.format(8, "sometimes()")},
+                                       {"calc.py": FLIPS + "\n\n" + BAD}, ["--related", "--total-timeout", "40"]),
+    "time_to_repeat_all": ({**BASIC, "calc.py": GOOD + STEADY, "tests/test_calc.py": QUICK_AND_SLOW.format(1, "add(1, 1) == 2")},
+                           {"calc.py": BAD + STEADY}, ["--related"]),
     "related_break": (BASIC, {"calc.py": BAD}, ["--related"]),
     "nothing_related_broke": (BASIC, {"calc.py": GOOD + "\n"}, ["--related"]),
     "break_outside_the_part": (FAR, {"calc.py": BAD}, ["--related"]),
@@ -55,8 +67,7 @@ SCENARIOS = {
     "already_failing": ({**BASIC, "tests/test_calc.py": TEST_ADD + "\n\ndef test_old_bug():\n    assert add(1, 1) == 3\n"}, {"calc.py": GOOD + "\n"}, ["--related"]),
     "flaky_related_test": (
         {**BASIC, "calc.py": "def sometimes():\n    return True\n", "tests/test_calc.py": "import calc\n\n\ndef test_sometimes():\n    assert calc.sometimes()\n"},
-        {"calc.py": "import tempfile\nfrom pathlib import Path\n\n\ndef sometimes():\n    f = Path(tempfile.gettempdir()) / 'runs'\n"
-                    "    n = int(f.read_text()) if f.exists() else 0\n    f.write_text(str(n + 1))\n    return n % 2 == 1\n"}, ["--related"]),
+        {"calc.py": FLIPS}, ["--related"]),
     "everything_ran": ({"calc.py": GOOD, "tests/test_calc.py": TEST_ADD}, {"calc.py": GOOD + "\n"}, ["--related"]),
     "hanging_test": (
         {**BASIC, "waits.py": "import time\n\n\ndef wait():\n    pass\n",
@@ -113,6 +124,22 @@ def test_scenario(name: str, answers) -> None:
     if "edits" in want:
         assert {e["file"]: e["result"] for e in answer["test_edits"]} == want["edits"], shown
     assert got["untouched"] and got["left"] == []
+
+
+def test_the_first_run_stops_only_when_the_answer_could_not_change_any_more(monkeypatch) -> None:
+    """Whatever the time a suite needs: if it is still running when it is cut off, waiting for its end would not have helped."""
+    clock = [0.0]
+    monkeypatch.setattr(runner.time, "monotonic", lambda: clock[0])
+    for new_file, share in ((False, 5 / 9), (True, 2 / 3)):
+        check = object.__new__(runner.Check)
+        check.cmp = type("Cmp", (), {"changed": {"calc.py": "M", **({"odd_name.py": "A"} if new_file else {})}})()
+        check.group, check.listing, check.deadline = None, False, 120.0
+        assert check._share_of_the_first_run() == share
+        for copying in (0, 1, 9):
+            limit = (120 - copying) * share
+            for seconds in (limit + 0.001, limit + 5, 110):
+                clock[0], check.now = copying + seconds, [runner.Run(seconds=seconds, ended=True)]
+                assert check._cannot_fit()
 
 
 # ---- which tests are picked -----------------------------------------------------------------------------------------------

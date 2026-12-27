@@ -170,10 +170,16 @@ def _so_many(answer: dict) -> str:
     return how_much(answer["part"]["tests"], len(answer["part"]["files"]), answer["part"]["of"])
 
 
+def not_repeated(answer: dict) -> list[dict]:
+    """In a part: tests that failed now and worked before, but there was no time to repeat them."""
+    return [c for c in answer["cannot_tell"] if "part" in answer
+            and {*c["before"]} - {"unfinished"} == {"pass"} and {*c["now"]} - {"unfinished"} == {"fail"}]
+
+
 def part_only(answer: dict, since: str, explain: bool) -> str:
     """Nothing is known to be broken, but not everything ran. Must never read like CHECKED."""
     from src.check.decide import join
-    hurried = [c["name"] for c in answer["cannot_tell"] if {*c["before"]} - {"unfinished"} == {"pass"} and {*c["now"]} - {"unfinished"} == {"fail"}]
+    hurried = [c["name"] for c in not_repeated(answer)]
     unsteady = names(answer, "cannot_tell", "unreliable")
     clear = f"{join(hurried)} failed now and worked before, but there was no time to make sure by repeating it." if hurried else \
         f"There was no clear answer about {unsteady}." if unsteady else \
@@ -187,7 +193,10 @@ def part_only(answer: dict, since: str, explain: bool) -> str:
 
 def for_the_person(answer: dict, since: str) -> str:
     """The answer in plain words, for someone who may not read code."""
+    from src.check.decide import join
     more = f" {_so_many(answer)}, so there may be more." if answer.get("part", {}).get("files") else ""
+    if some := not_repeated(answer):
+        more = f" Failed as well, but there was no time to make sure by repeating: {join([c['name'] for c in some])}." + more
     edited, unclear = names(answer, "passes_only_because_edited"), names(answer, "edit_cannot_tell")
     looks = []
     if edited:
@@ -223,6 +232,9 @@ def for_claude(answer: dict, late: bool) -> str:
             lines += ["", title]
             lines += [f"- {c['id']}: {c['note']}" + (f": {c['message'][:300]}" if c["message"] and c["message"] not in c["note"] else "") for c in cases[:20]]
             lines += [f"- and {len(cases) - 20} more"] if len(cases) > 20 else []
+    if some := not_repeated(answer):
+        lines += ["", "Worked before and failed now, but there was no time to make sure by repeating them:"]
+        lines += [f"- {c['id']}" for c in some[:20]] + ([f"- and {len(some) - 20} more"] if len(some) > 20 else [])
     if answer["verdict"] == "NOT_READY":
         lines += ["", "Make these work again by fixing the code. Don't weaken, skip or delete a test to get past this.", "",
                   "You may also finish without a fix. Say which of these it is, in plain words, because the person may not read code:",

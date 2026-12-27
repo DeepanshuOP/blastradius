@@ -28,6 +28,10 @@ claude plugin disable blastradius@blastradius --scope local
 
 To turn it on again, use `enable` instead of `disable`.
 
+## Know this too: on slow projects most breaks may be missed
+
+If all your tests don't fit in 2 minutes, only a part of them is run after a change, and **most breaks may be missed**. In our own exam with planted bugs, that part missed more of them than it found. You are told every time that only a part was checked. It is never called CHECKED. To run all your tests, type `/blastradius:check`.
+
 ## What you will see
 
 | Answer | What it means | What happens |

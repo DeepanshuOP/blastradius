@@ -486,10 +486,42 @@ class Check:
         new_files = sum(e.get("took", 0) for i, e in run.results.items() if self.cmp.changed.get(_file(i)) == "A")
         return run.timed_out or (run.seconds - new_files) * 0.8 > self.deadline - time.monotonic()
 
+    def _share_of_the_first_run(self) -> float:
+        """How much of the time the new code's run may take.
+
+        From 5/9 on ``_cannot_fit`` is true however the run ends: 0.8 x 5/9 is the 4/9 that is left then. Only tests in
+        new files can change that, because the old code doesn't have them. How many tests are done by then is no reason to stop
+        earlier: when a few slow tests come before a thousand quick ones, a suite that fits looks hopeless for a long time.
+        """
+        if self.group is not None:
+            return 1 / 3
+        return 2 / 3 if self.listing or "A" in self.cmp.changed.values() else 5 / 9
+
+    def _that_fit(self, wanted: set[str]) -> set[str]:
+        """Of a group's tests that need repeats, those that can be repeated in the time left: at least one, all if they fit.
+
+        One confirmed break is enough for an answer. Tests that worked before and fail now go first, then the quickest.
+        """
+        firsts, pairs, parents = (self.before[0], self.now[0]), self._pairs(), self._parents()
+
+        def took(i: str) -> float:
+            return max(r.results.get(parents[i] or i, {}).get("took") or 0.0 for r in firsts)
+
+        start = max(r.seconds - sum(e.get("took") or 0.0 for e in r.results.values()) for r in firsts)
+        runs = 6 if self._maybe_hidden() else 4
+        left = (self.deadline - time.monotonic()) / runs - start
+        chosen: set[str] = set()
+        for i in sorted(wanted, key=lambda i: (not (pairs[i][0][0] in _WORKED and pairs[i][1][0] in _FAILISH), took(i), i)):
+            left -= took(i)
+            if chosen and left < 0:
+                break
+            chosen.add(i)
+        return chosen
+
     def run_all(self) -> None:
         """Both suites once, then the repeats."""
         what = "Finding the test files" if self.listing else "Running all tests" if self.group is None else "Running the most related tests"
-        self.now = [self._run(self.new, None, what, share=2 / 3 if self.group is None else 1 / 3)]
+        self.now = [self._run(self.new, None, what, share=self._share_of_the_first_run())]
         self.too_slow = self.group is None and not self.listing and self._cannot_fit()
         if self.too_slow or self.listing and not self.now[0].refused_to_start:
             self.before = [Run()]
@@ -511,6 +543,8 @@ class Check:
             # so it is never blamed.
             parents, there = self._parents(), {_file(i) for i in wanted}
             if there <= set(self.group):
+                wanted = self._that_fit(wanted)
+                there = {_file(i) for i in wanted}
                 self._repeat([f for f in self.group if f in there], "Repeating failing tests",
                              tuple(sorted({(parents[i] or i) + "::" for i in wanted})))
             else:
