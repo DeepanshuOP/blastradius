@@ -5,7 +5,7 @@ old and the new code. Code: `src/check/`, plus `testrun.py` and `gitops.py` in `
 plugin: `integrations/claude-code/`. The rest is the finished research behind it: the BR-Bench dataset,
 experiments E1 to E3 and a demo site.
 
-`docs/DECISIONS.md` holds the decisions in force; read D-72 to D-74 before changing the check or the plugin.
+`docs/DECISIONS.md` holds the decisions in force; read D-72 to D-75 before changing the check or the plugin.
 `docs/ROADMAP.md` is the original research plan, and its dates and scope are out of date.
 
 ## Commands

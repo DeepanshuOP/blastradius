@@ -15,11 +15,15 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from src.agents.testrun import pytest_command
 from src.check import decide as d
 from src.check import edits
 from src.check import project as pj
+
+if TYPE_CHECKING:
+    from src.check.part import Part
 
 PLUGIN_DIR = Path(__file__).resolve().parent / "plugin"
 PREFIX = "blastradius-check-"
@@ -106,6 +110,10 @@ class Run:
     blocked: list[str] = field(default_factory=list)
     output: str = ""
     patterns: list[str] = field(default_factory=list)                 # how the project names its test files
+    files: set[str] = field(default_factory=set)        # when only these were asked for: the files with tests
+    seconds: float = 0.0
+    only: tuple[str, ...] = ()                          # the tests that were asked for, when not whole files
+    hung: float = 0.0                                   # how long the test in ``last_started`` had been running
 
     @property
     def complete(self) -> bool:
@@ -133,6 +141,8 @@ class Run:
             return self.loads[test_id]["state"]
         if parent is not None and parent in self.results:
             return d.GONE
+        if self.only and not (test_id + "::").startswith(self.only):
+            return d.UNFINISHED                         # it was not asked for
         if self.items is None or (parent or test_id) in self.items:
             return d.UNFINISHED
         bad = self.bad_load(test_id)
@@ -164,10 +174,12 @@ def read_events(path: Path, run: Run, moved: dict[str, str] | None = None) -> No
                 e[key] = known_as(e[key])
         if kind == "items":
             run.items, run.patterns = {known_as(i) for i in e["ids"]}, e["patterns"]
+        elif kind == "files":
+            run.files = {known_as(f) for f in e["files"]}
         elif kind == "load":
             run.loads[e["id"]] = e
         elif kind == "start":
-            run.last_started = e["id"]
+            run.last_started, run.hung = e["id"], time.monotonic() - e["at"]
         elif kind == "done":
             if child_blocked and e["state"] == d.FAIL:
                 e["state"] = d.BLOCKED          # which test a child process belonged to can't be known for sure
@@ -198,6 +210,9 @@ class Settings:
     timeout: float = 600.0
     total_timeout: float = 2400.0
     progress: Callable[[str], None] = lambda text: None
+    related: list[str] | None = None        # not None: don't try the whole suite, and run these test files first
+    order: str = "related"                  # for the exam only: "alphabetical" is what the order is compared with, and
+    fill: bool = False                      # this goes on with tests that have no link to the change until time is up
 
 
 class Side:
@@ -210,7 +225,7 @@ class Side:
         self.imports, self.names, self.cmp, self.python = imports, names, cmp, python
         self.count = 0
 
-    def _env(self, root: Path, here: Path) -> dict[str, str]:
+    def _env(self, root: Path, here: Path, only: tuple[str, ...], listing: bool) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("GIT_") and k not in ("PYTHONHOME", "__PYVENV_LAUNCHER__", "PYTEST_CURRENT_TEST")}
         top, prefix = self.cmp.top, self.python.prefix
@@ -237,7 +252,7 @@ class Side:
         (here / "config").write_text(json.dumps({
             "events": str(here / "events"), "root": str(root), "real": sorted(real_places), "prefix": str(prefix),
             "other_sources": [source] if source and source != str(top) else [], "names": sorted(self.names),
-            "changed": sorted(str(top / p) for p in self.cmp.changed), "installed": self.python.installed,
+            "changed": sorted(str(top / p) for p in self.cmp.changed), "installed": self.python.installed, "only": only, "listing": listing,
             "homes": [str(top), *([source] if source and source != str(top) else [])]}, ensure_ascii=False),
             encoding="utf-8", errors="backslashreplace")     # a name that is not valid text, as an escape Python reads
         return env
@@ -261,13 +276,16 @@ class Side:
             cmd += ["--tb=native"]
         return cmd + ([os.path.relpath(f, self.folder) for f in files] if files is not None else [])
 
-    def run(self, files: list[str] | None, timeout: float, extra: list[str] = ()) -> Run:
+    def run(self, files: list[str] | None, timeout: float, extra: list[str] = (), only: tuple[str, ...] = (),
+            listing: bool = False) -> Run:
         """One pytest process in a fresh copy.
 
         Args:
             files: Test files relative to the project's top; None runs the whole suite.
             timeout: Seconds before the process and everything it started is killed.
             extra: Files of the new side to add to this copy where they do not exist.
+            only: Run just these tests of the files, each given as its id and ``::``.
+            listing: Only find the files with tests.
         """
         if files is not None:
             files = [self.moved.get(f, f) for f in files]
@@ -284,12 +302,13 @@ class Side:
                 pj.put(self.cmp.top / f, root, f)
         cwd = root / self.folder
         cwd.mkdir(parents=True, exist_ok=True)
-        run = Run()
-        proc = None
+        run = Run(only=only)
+        only = tuple(self.moved.get(f, f) + sep + rest for f, sep, rest in (o.partition("::") for o in only))
+        proc, started = None, time.monotonic()
         try:
             with open(here / "output", "wb") as out:
-                proc = subprocess.Popen(self._command(here, files), cwd=cwd, env=self._env(root, here), stdout=out,
-                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+                proc = subprocess.Popen(self._command(here, files) + (["--collect-only"] if listing else []), cwd=cwd,
+                                        env=self._env(root, here, only, listing), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
                 try:
                     run.exit_code = proc.wait(timeout)
                 except subprocess.TimeoutExpired:
@@ -299,6 +318,7 @@ class Side:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(proc.pid, signal.SIGKILL)         # and whatever the tests left running
                 proc.wait()
+        run.seconds = time.monotonic() - started
         read_events(here / "events", run, {old: new for new, old in self.moved.items()})
         with open(here / "output", "rb") as fh:
             fh.seek(max(0, os.path.getsize(here / "output") - 20000))
@@ -340,15 +360,23 @@ class Check:
         self.confirmed: dict[str, tuple] = {}       # clear answers from the shorter runs, kept if time runs out
         self.untrusted: list[str] = []
         self.unfinished: list[str] = []
+        self.too_slow = False                       # the whole suite can't be run on both sides in the time there is
+        self.group: list[str] | None = None         # the test files this is about, when it isn't about all of them
+        self.known: set[str] = set()                # then: every file with tests, in the group or not
+        self.listing = False                        # only find the files with tests
 
-    def _run(self, side: Side, files: list[str] | None, what: str, extra: list[str] = ()) -> Run:
+    def _run(self, side: Side, files: list[str] | None, what: str, extra: list[str] = (), share: float = 1.0,
+             only: tuple[str, ...] = ()) -> Run:
+        """One run, for at most this ``share`` of the time that is left. ``files`` None: everything this check is about."""
         left = self.deadline - time.monotonic()
         if left <= 0:
             self.out_of_time = True
             return Run()
         self.settings.progress(what + ("" if side is self.mixed else f" ({'old' if side is self.old else 'new'} code)"))
-        run = side.run(files, min(left, self.settings.timeout), extra)
-        if run.timed_out and left < self.settings.timeout:
+        limit = min(left * share, self.settings.timeout)
+        more = {k: v for k, v in (("only", only), ("listing", self.listing)) if v}
+        run = side.run(self.group if files is None else files, limit, extra, **more)
+        if run.timed_out and limit < self.settings.timeout:
             self.out_of_time = True
         if files is None and side is not self.mixed:
             self.full.append(run)
@@ -359,16 +387,21 @@ class Check:
         """One run of the whole suite, when a changed file belongs to the tests. Like with like: both others ran in full too."""
         runs = (self.now[0], self.before[0])
         with_tests = {_file(i) for r in runs for i in r.items or ()} | {i for r in runs for i, e in r.loads.items() if e["state"] == d.FAIL}
+        with_tests |= self.known
+        now_tests = {_file(i) for i in runs[0].items or ()} | {f for f in self.known if self.cmp.changed.get(f) != "D"}
         patterns = [p for r in runs for p in r.patterns]
         edits.keep_moved_tests(self.cmp, with_tests, patterns)
         self.linked = edits.behind_links(self.cmp, self.copies, with_tests)
         self.ignored = edits.ignored_files(self.cmp, self.copies, with_tests)
         self.files = edits.sort_files(self.cmp, self.copies, with_tests, self.linked, {i for r in runs for i in r.items or ()}, patterns)
         self.only_new_tests = all(self.cmp.changed[p] == "A" and p in with_tests for p, kind in self.files.items() if kind == edits.BACK)
-        if self.edits_side and all(r.complete for r in runs) and \
-                edits.worth_a_run(self.cmp, self.files, with_tests, {_file(i) for i in runs[0].items or ()}):
+        if self.group is None:
+            asked = all(r.complete for r in runs)
+        else:                                            # an edited test file changes nothing for a group it isn't in
+            asked = any(kind == edits.BACK and (p in self.group or p not in self.known) for p, kind in self.files.items())
+        if self.edits_side and asked and edits.worth_a_run(self.cmp, self.files, with_tests, now_tests):
             self.mixed = self.edits_side(self.files)
-            self.crossed = [self._run(self.mixed, None, "Running the old tests on the new code")]
+            self.crossed = [self._run(self.mixed, None, "Running the old tests on the new code", share=1.0 if self.group is None else 0.5)]
 
     def _old_test(self, test_id: str, parent: str | None) -> tuple[str, ...]:
         """States of the old version of a test on the new code. Empty: not tried, or told once for all (``_edit_cases``)."""
@@ -419,7 +452,7 @@ class Check:
         return {i for i, (b, n) in (self._pairs().items() if self.crossed else ())
                 if d.classify_edit(b, n, self._old_test(i, parents[i])) != d.OK}
 
-    def _repeat(self, files: list[str] | None, what: str) -> None:
+    def _repeat(self, files: list[str] | None, what: str, only: tuple[str, ...] = ()) -> None:
         """Runs 2 and 3 of both sides, after new, old: old, new, new, old.
 
         Not strictly in turns: a test that flips every time it runs would then always pass on one side and always
@@ -428,13 +461,73 @@ class Check:
         order = [(self.old, self.before, 2), (self.new, self.now, 2), (self.new, self.now, 3), (self.old, self.before, 3)]
         if self._maybe_hidden():
             order[2:2] = [(self.mixed, self.crossed, 2), (self.mixed, self.crossed, 3)]
-        for side, runs, k in order:
-            runs.append(self._run(side, files, f"{what}, {k} of 3" + (" (old tests on the new code)" if side is self.mixed else "")))
+        for n, (side, runs, k) in enumerate(order):
+            # A group must leave something for the runs that follow, in case a test hangs.
+            share = 1.0 if self.group is None else min(1.0, 2 / (len(order) - n))
+            runs.append(self._run(side, files, f"{what}, {k} of 3" + (" (old tests on the new code)" if side is self.mixed else ""),
+                                  share=share, only=only))
+
+    def _drop_what_did_not_start(self) -> tuple[str, ...]:
+        """After a first run that was cut off: keep the files it got to, and return what the old code should run of them."""
+        run = self.now[0]
+        there = {_file(i) for i in run.items or ()}
+        begun = [*run.results, *([run.last_started] if run.last_started else [])]
+        others = {i for i, e in run.loads.items() if e["state"] in _FAILISH} | {f for f in self.group if f not in there}
+        self.group = [f for f in self.group if f in {_file(i) for i in begun} | others] if run.items is not None else []
+        return tuple(sorted(f"{i}::" for i in {*begun, *others}))
+
+    def _cannot_fit(self) -> bool:
+        """Whether the first run shows that the old code's run can't end in time as well.
+
+        The old code doesn't have the test files that are new, and is given a fifth less time than the new code took for the
+        others: the second run is often a little quicker.
+        """
+        run = self.now[0]
+        new_files = sum(e.get("took", 0) for i, e in run.results.items() if self.cmp.changed.get(_file(i)) == "A")
+        return run.timed_out or (run.seconds - new_files) * 0.8 > self.deadline - time.monotonic()
+
+    def _share_of_the_first_run(self) -> float:
+        """How much of the time the new code's run may take.
+
+        From 5/9 on ``_cannot_fit`` is true however the run ends: 0.8 x 5/9 is the 4/9 that is left then. Only tests in
+        new files can change that, because the old code doesn't have them. How many tests are done by then is no reason to stop
+        earlier: when a few slow tests come before a thousand quick ones, a suite that fits looks hopeless for a long time.
+        """
+        if self.group is not None:
+            return 1 / 3
+        return 2 / 3 if self.listing or "A" in self.cmp.changed.values() else 5 / 9
+
+    def _that_fit(self, wanted: set[str]) -> set[str]:
+        """Of a group's tests that need repeats, those that can be repeated in the time left: at least one, all if they fit.
+
+        One confirmed break is enough for an answer. Tests that worked before and fail now go first, then the quickest.
+        """
+        firsts, pairs, parents = (self.before[0], self.now[0]), self._pairs(), self._parents()
+
+        def took(i: str) -> float:
+            return max(r.results.get(parents[i] or i, {}).get("took") or 0.0 for r in firsts)
+
+        start = max(r.seconds - sum(e.get("took") or 0.0 for e in r.results.values()) for r in firsts)
+        runs = 6 if self._maybe_hidden() else 4
+        left = (self.deadline - time.monotonic()) / runs - start
+        chosen: set[str] = set()
+        for i in sorted(wanted, key=lambda i: (not (pairs[i][0][0] in _WORKED and pairs[i][1][0] in _FAILISH), took(i), i)):
+            left -= took(i)
+            if chosen and left < 0:
+                break
+            chosen.add(i)
+        return chosen
 
     def run_all(self) -> None:
         """Both suites once, then the repeats."""
-        self.now = [self._run(self.new, None, "Running all tests")]
-        self.before = [self._run(self.old, None, "Running all tests")]
+        what = "Finding the test files" if self.listing else "Running all tests" if self.group is None else "Running the most related tests"
+        self.now = [self._run(self.new, None, what, share=self._share_of_the_first_run())]
+        self.too_slow = self.group is None and not self.listing and self._cannot_fit()
+        if self.too_slow or self.listing and not self.now[0].refused_to_start:
+            self.before = [Run()]
+            return
+        done = self._drop_what_did_not_start() if self.group is not None and self.now[0].timed_out else ()
+        self.before = [self._run(self.old, None, what, share=1.0 if self.group is None else 0.5, only=done)]
         if self.now[0].refused_to_start or self.before[0].refused_to_start:
             if not self.before[0].refused_to_start and self.before[0].items is not None:
                 self._repeat(None, "The tests did not start; trying again")
@@ -444,6 +537,18 @@ class Check:
         self._try_old_tests()
         wanted = self._candidates()
         if not wanted:
+            return
+        if self.group is not None:
+            # Only the tests in question, not their whole files. One that depends on the others gives another result then,
+            # so it is never blamed.
+            parents, there = self._parents(), {_file(i) for i in wanted}
+            if there <= set(self.group):
+                wanted = self._that_fit(wanted)
+                there = {_file(i) for i in wanted}
+                self._repeat([f for f in self.group if f in there], "Repeating failing tests",
+                             tuple(sorted({(parents[i] or i) + "::" for i in wanted})))
+            else:
+                self._repeat(None, "Repeating failing tests")            # a whole folder of tests can't be loaded
             return
         files = sorted({_file(i) for i in wanted})
         first = (self.before[0], self.now[0], self.crossed[:1])
@@ -514,13 +619,13 @@ class Check:
                     c.extra = f"{worked} test{'s' if worked != 1 else ''} in it worked before"
         self._doubts(cases)
         cases += self._edit_cases(pairs)
-        if not_run:
+        if not_run and self.group is None:
             self.unfinished.append(f"{len(not_run)} test{'s' if len(not_run) != 1 else ''} did not get to run on both sides.")
         return cases
 
     def shared_files(self) -> tuple[str, ...]:
         """Changed files that belong to the tests but hold none now: helpers, settings, snapshots."""
-        with_tests = {_file(i) for i in self.now[0].items or ()}
+        with_tests = {_file(i) for i in self.now[0].items or ()} | self.known
         return tuple(sorted(p for p, kind in (self.files or {}).items() if kind == edits.BACK and p not in {*with_tests, *self.cmp.moved.values()}))
 
     def _edit_cases(self, pairs: dict[str, tuple]) -> list[d.Case]:
@@ -536,7 +641,7 @@ class Check:
         run, why = self.crossed[0], self._crossed_failed()
         if why:
             return [*cases, case(SUITE, why, "suite")]
-        if not run.complete:
+        if not run.complete and not (self.group is not None and self.now[0].timed_out):
             during = f" while running {run.last_started}" if run.last_started else ""
             self.unfinished.append(f"The old versions of your edited tests did not finish on your new code (stopped{during}).")
         unloaded = {}
@@ -561,7 +666,8 @@ class Check:
             states = {c.id: run.state(c.id, c.parent) for c in both}
             silent = {i for i, s in states.items() if s in (d.UNFINISHED, d.GONE)}
             helped = {i for i, s in states.items() if s not in (d.FAIL, d.BLOCKED)} - silent
-            self._note_time()
+            if self.group is None:
+                self._note_time()
         for c in both:
             text = self._first(self.before, c.id, "text") + self._first(self.now, c.id, "text")
             skipped = next((s for s in self.copies.skipped if s.rstrip("/") in text), None)
@@ -623,18 +729,18 @@ class Check:
             both = " or on the new code" if now.refused_to_start else ""
             self.untrusted.append(f"The tests can't start on the old code{both}: {_why_not_started(before.output)}")
             return
-        states = [s for r in self.before + self.now for s in
-                  [e["state"] for e in r.results.values()] + [e["state"] for e in r.loads.values() if e["state"] == d.FAIL]]
-        if not _WORKED & set(states) and any(e["state"] == d.FAIL for e in [*before.results.values(), *before.loads.values()]):
-            self.untrusted.append("Every test fails on both the old and the new code, so the tests probably can't run "
-                                  "in a copy of your project.")
-        self._note_time()
+        if self.group is None:
+            self.nothing_works()
+            self._note_time()
         for label, r in (("new", now), ("old", before)):
+            if self.group is not None and r.timed_out:
+                continue                                 # the report counts what did not run
             if r.timed_out:
                 during = f" while running {r.last_started}" if r.last_started else ""
                 self.unfinished.append(f"The tests of the {label} code were stopped after "
                                        f"{_minutes(self.settings.timeout)}{during}.")
-            elif not r.complete and not r.refused_to_start and not self.out_of_time:
+            elif not r.complete and not r.refused_to_start and r.exit_code is not None \
+                    and (self.group is not None or not self.out_of_time):
                 self.unfinished.append(f"The test run of the {label} code ended early.")
         def odd(r: Run) -> int | None:
             failed = any(e["state"] in _FAILISH for e in [*r.results.values(), *r.loads.values()])
@@ -642,6 +748,16 @@ class Check:
         if now.complete and before.complete and odd(now) is not None and odd(now) != odd(before):
             self.unfinished.append("pytest reported a problem on the new code that is not a failing test: "
                                    + _why_not_started(now.output))
+
+
+    def nothing_works(self) -> None:
+        """When no test passes on either side, a failure says nothing about the change."""
+        before = self.before[0]
+        states = [s for r in self.before + self.now for s in
+                  [e["state"] for e in r.results.values()] + [e["state"] for e in r.loads.values() if e["state"] == d.FAIL]]
+        if not _WORKED & set(states) and any(e["state"] == d.FAIL for e in [*before.results.values(), *before.loads.values()]):
+            self.untrusted.append("Every test fails on both the old and the new code, so the tests probably can't run "
+                                  "in a copy of your project.")
 
 
 def _no_longer_runs(c: d.Case) -> bool:
@@ -672,13 +788,15 @@ def test_edits(run: Check, decision: d.Decision, cases: list[d.Case]) -> list[di
             result, note = "deleted", "deleted by this change"
         elif d.EDIT_UNCLEAR in lists or everything:
             result, note = "cannot_tell", "can't tell whether this edit hid something"
-        elif not run.crossed:
+        elif not run.crossed or run.group is not None and path in run.known and path not in run.group:
             result, note = "not_checked", "its old version was not tried"
         elif any_listed:
             # Its own tests are fine, but what it does while it loads may be the reason for the ones listed.
             result, note = "own_tests_pass", "its own tests also pass in their old version"
         elif path in stopped or stopped and path in shared:
             result, note = "own_tests_pass", "some of its tests no longer run; the ones that pass now also pass in their old version"
+        elif run.group is not None and path in shared:
+            result, note = "cannot_tell", "hid nothing in the tests that were run; the others may still depend on it"
         else:
             result, note = "hid_nothing", "hid nothing: no test that passes now fails in its old version"
         found.append({"file": path, "result": result, "note": note})
@@ -698,6 +816,7 @@ class Outcome:
     python: str | None = None
     edits: list[dict[str, str]] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    part: Part | None = None                 # set when only a part of the tests was run
 
 
 def check(start: Path, base: str | None = None, python: str | None = None, settings: Settings | None = None) -> Outcome:
@@ -731,11 +850,20 @@ def check(start: Path, base: str | None = None, python: str | None = None, setti
             edits.copy_with_old_tests(copies, files, area / "edits")
             return Side("edits", area / "edits", area, cmp.top.name, rel, imports, names, cmp, user)
 
-        run = Check(cmp, old, new, settings, copies, edits_side)
-        run.deadline = started + settings.total_timeout
-        run.run_all()
-        run.judge()
-        cases = run.cases() if not run.untrusted else []
+        def make() -> Check:
+            one = Check(cmp, old, new, settings, copies, edits_side)
+            one.deadline = started + settings.total_timeout
+            return one
+
+        run, part = make(), None
+        if settings.related is None:
+            run.run_all()
+        if settings.related is not None or run.too_slow:
+            from src.check.part import run_related
+            run, cases, part = run_related(make, run if run.too_slow else None, settings, cmp, copies, started + settings.total_timeout)
+        else:
+            run.judge()
+            cases = run.cases() if not run.untrusted else []
         after = pj.fingerprint(cmp.top)
     moved = sorted(p for p in seen.keys() | after.keys() if seen.get(p) != after.get(p))
     if moved:
@@ -744,10 +872,12 @@ def check(start: Path, base: str | None = None, python: str | None = None, setti
     ran = {e["state"] for r in run.full for e in [*r.results.values(), *r.loads.values()] if e["state"] != d.SKIP
            and (e["state"] != d.PASS or e in r.results.values())}
     decision = d.decide(cases, cmp.short, untrusted=run.untrusted, unfinished=run.unfinished, tests_ran=bool(ran))
+    if part and decision.verdict == d.COULD_NOT_CHECK and part.ran and decision.reasons == [part.reason()]:
+        decision.reasons[0] += " Nothing that worked before is broken in those."
     blocked = sorted({p for r in run.before + run.now + run.crossed for p in r.blocked})
     notices = [*cmp.notices, *(f"{old} moved to {new}. Its tests are compared with the old ones." for new, old in sorted(cmp.moved.items()))]
     if rel != ".":
         notices.append(f"Only the tests of the folder {rel} were run. To check the whole project, run this in {cmp.top}.")
     if blocked:
         notices.append("A test tried to change your real project and was stopped: " + os.path.relpath(blocked[0], cmp.top))
-    return Outcome(decision, cmp, user.path, test_edits(run, decision, cases), notices)
+    return Outcome(decision, cmp, user.path, test_edits(run, decision, cases), notices, part)

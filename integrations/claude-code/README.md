@@ -28,6 +28,10 @@ claude plugin disable blastradius@blastradius --scope local
 
 To turn it on again, use `enable` instead of `disable`.
 
+## Know this too: on slow projects most breaks may be missed
+
+If all your tests don't fit in 2 minutes, only a part of them is run after a change, and **most breaks may be missed**. In our first exam with 70 planted bugs, that part found 18. Of 8 random bugs in a larger project, it found 3. You are told every time that only a part was checked. It is never called CHECKED. To try checking everything, type `/blastradius:check`. On a very large project even that can end without an answer.
+
 ## What you will see
 
 | Answer | What it means | What happens |
@@ -35,6 +39,7 @@ To turn it on again, use `enable` instead of `disable`.
 | CHECKED | Nothing that worked when the session started is broken. It doesn't mean the code is right. | One line. |
 | NOT READY | Something that worked is broken, or a test was removed or skipped. | Claude gets the list and keeps working. If it finishes anyway, you are told what is still broken. |
 | NEEDS A LOOK | A test passes only because the test was changed. | Claude explains the change to you once. You decide whether it was wanted. |
+| COULD NOT CHECK everything | Your tests need more than 2 minutes, so only the ones most related to the change were run. Nothing is broken in those; the others are unknown. | You are told each time how much was run. |
 | COULD NOT CHECK | There is no answer, so something may be broken. | You are told why, once per reason and session. |
 | NO TESTS | No tests ran, so nothing was checked. | You are told once per session. |
 
@@ -47,7 +52,9 @@ To check at any time, type:
 ## Good to know
 
 - **It never traps you.** Claude is sent back at most 3 times for one message of yours, and never twice for the same code. Esc stops a check like anything else.
-- **It waits 2 minutes at most.** If your tests need longer, it says so once and stops checking by itself for that session. `/blastradius:check` waits up to 40 minutes.
+- **It waits 2 minutes at most.** If all your tests don't fit in that, it runs the ones most related to the change: the test files that were changed, are named after a changed file, or use the name of something that was changed. It stops when those have run, and always says that only a part was checked. A break in the other tests stays unseen unless `/blastradius:check` finds it, which waits up to 40 minutes.
+- **It remembers for a week that a project is slow.** The first check of such a project takes the full 2 minutes, because it tries all tests first. Later ones are shorter.
+- **Installed in the middle of a session?** Then it compares with your last commit, and tells you that anything committed earlier in the session isn't included.
 - **It is quiet when no code changed.** Edits to `.md` and `.rst` files don't count as code.
 - **Everything since the start of the session counts as the change**, also a `git pull`, a switch to another branch, and edits you hadn't committed when you started. `/clear` starts a new session.
 - **It knows only what your tests know.** What no test covers can break unseen.

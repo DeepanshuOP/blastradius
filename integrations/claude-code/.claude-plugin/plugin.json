@@ -1,7 +1,7 @@
 {
   "name": "blastradius",
   "displayName": "BlastRadius",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Before Claude says it is done, checks what the change broke, by running your project's tests on the old and the new code. For Python projects tested with pytest.",
   "author": { "name": "Deepanshu, Prisha Vadhavkar, Sanskriti Singh" },
   "homepage": "https://github.com/DeepanshuOP/blastradius",

@@ -5,7 +5,7 @@
 here=$(dirname "$0")
 [ "$1" = check ] && CLAUDE_PLUGIN_DATA=$2 && export CLAUDE_PLUGIN_DATA
 notes="$CLAUDE_PLUGIN_DATA/sessions/$CLAUDE_CODE_SESSION_ID"
-# The start is saved once per session. Later messages end here, before any Python starts.
+# The start is saved once per session. When it is resumed or compacted, this ends here, before any Python starts.
 [ "$1" = start ] && [ -f "$notes.json" ] && exit 0
 
 good() { [ -n "$1" ] && "$1" -I -c "import sys; sys.exit(sys.version_info < (3, $2))" >/dev/null 2>&1; }

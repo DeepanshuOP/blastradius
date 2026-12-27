@@ -1,0 +1,45 @@
+First score of `blastradius check` when there is too little time for all tests (D-75), on 70 planted bugs. Written by scripts/check_part_exam.py, 2026-12-27.
+Commit tested: 8b69b3f6d9106a978147df24332d4adb39159aa9
+Full answers: check_part_exam_first_score.jsonl, sha256 e30e16a57954cb64d3be27f7fa551edfef37524cb19e87acd37a02a446b97105
+Answer key: eval/seeded/tasks.jsonl, sha256 212e2a86e45db570abeb31c524ccb6a5dff7b6e05240abcee8a1115245858829
+Eight cases ran side by side, at first and at the end beside other work on the same machine, so the times are only a rough guide.
+The rules, and what this does not prove, are at the top of scripts/check_part_exam.py.
+
+Each suite was slowed to 120 seconds and the check got 60. The approved plan said 60 and 30; it was changed before the first run,
+with the same ratio, so that starting pytest weighs less.
+In 24 of the 52 bugs that LATER missed, a test gave no clear answer: it was seen to fail or differ, but the repeats did not fit.
+
+project       way            cases  found  missed  right  wrong  usual wait s  longest s  tests run
+click         LATER             22      7      15      0      0          61.2       62.7         9%
+click         LATER-ABC         22      0      22      0      0          61.4       63.3        10%
+click         FIRST             22      1      21      0      0          60.5       61.3         4%
+click         FIRST-ABC         22      0      22      0      0          61.1       62.3         2%
+click         HARMLESS          22      0       0     22      0          60.6       62.1         9%
+click         LATER-FILLED      15      0      15      0      0          60.1       63.2         4%
+itsdangerous  LATER             22      8      14      0      0          59.0       62.0        15%
+itsdangerous  LATER-ABC         22      4      18      0      0          60.8       64.0        16%
+itsdangerous  FIRST             22      0      22      0      0          60.7       62.2         5%
+itsdangerous  FIRST-ABC         22      0      22      0      0          60.8       61.7         4%
+itsdangerous  HARMLESS          22      0       0     22      0          44.4       62.0        14%
+itsdangerous  LATER-FILLED      14      0      14      0      0          61.6       63.0        13%
+markupsafe    LATER             19      3      16      0      0          55.9       62.4        15%
+markupsafe    LATER-ABC         19      1      18      0      0          57.7       62.6        16%
+markupsafe    FIRST             19      0      19      0      0          59.8       60.8         4%
+markupsafe    FIRST-ABC         19      0      19      0      0          61.2       62.5         4%
+markupsafe    HARMLESS          19      0       0     19      0          57.2       61.7        16%
+markupsafe    LATER-FILLED      16      0      16      0      0          61.6       63.4        14%
+shopcart      LATER              7      0       7      0      0          60.8       60.9        13%
+shopcart      LATER-ABC          7      0       7      0      0          61.0       61.7        13%
+shopcart      FIRST              7      0       7      0      0          60.6       60.8         0%
+shopcart      FIRST-ABC          7      0       7      0      0          61.1       61.4         0%
+shopcart      HARMLESS           7      0       0      7      0          57.2       61.9        13%
+shopcart      LATER-FILLED       7      0       7      0      0          61.3       63.5         7%
+all           LATER             70     18      52      0      0          60.5       62.7        14%
+all           LATER-ABC         70      5      65      0      0          60.9       64.0        14%
+all           FIRST             70      1      69      0      0          60.6       62.2         4%
+all           FIRST-ABC         70      0      70      0      0          61.1       62.5         4%
+all           HARMLESS          70      0       0     70      0          57.3       62.1        14%
+all           LATER-FILLED      52      0      52      0      0          61.5       63.5        12%
+
+Filling the time as well: 18 of 70 found, usual wait 61.3 s when a bug is there
+CHECKED although something was broken or not run: 0

@@ -129,7 +129,7 @@ def as_json(outcome: Outcome) -> dict:
     Raises:
         ValueError: A test has an outcome that the schema does not know.
     """
-    dec, cmp = outcome.decision, outcome.cmp
+    dec, cmp, part = outcome.decision, outcome.cmp, outcome.part
     unknown = {word for k in d.LISTS for c in dec.lists[k] for word in (*c.before, *c.now, *c.old_test)} - OUTCOMES.keys()
     if unknown:
         raise ValueError(f"outcomes that are not part of schema {SCHEMA}: {', '.join(sorted(unknown))}")
@@ -142,6 +142,9 @@ def as_json(outcome: Outcome) -> dict:
                 "old_test_now": list(c.old_test), "message": c.message, "note": c.note} for c in dec.lists[k]] for k in d.LISTS},
         "edited_tests": [e["file"] for e in outcome.edits], "test_edits": outcome.edits,
         "moved_tests": [{"from": old, "to": new} for new, old in sorted(cmp.moved.items())] if cmp else [], "notices": outcome.notices, "reasons": dec.reasons,
+        # Only there when some of the tests did not run; the verdict is never CHECKED then.
+        **({"part": {"tests": part.tests, "ran": part.ran, "of": part.of, "files": part.files, "hanging": part.hung.strip(), "out_of_time": not part.in_time,
+                      "whole_suite_tried": part.whole_suite_tried}} if part else {}),
     }
 
 

@@ -8,6 +8,7 @@ Must stay valid on Python 3.8 and on old pytest versions.
 """
 
 import os
+from time import monotonic as _clock      # kept before a test can replace it
 
 import br_check_guard as guard
 import pytest
@@ -75,15 +76,47 @@ def pytest_collectreport(report):
           error=message.partition(":")[0] if outcome == "fail" else "")
 
 
+_files = []
+
+
+def _has_tests(node):
+    """With --doctest-modules every file of code is asked for examples; one without any is not a file with tests."""
+    if "Doctest" not in type(node).__name__:
+        return True
+    try:
+        with open(os.path.join(_ROOT, _id(node.nodeid)), encoding="utf-8", errors="replace") as f:
+            return ">>>" in f.read()
+    except OSError:
+        return True
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_collect_file():
+    """When only the files are wanted: pytest finds them by the project's own rules, and none is loaded, which is slow."""
+    outcome = yield
+    if guard.LISTING:
+        found = outcome.get_result()
+        _files.extend(_id(n.nodeid) for n in (found if isinstance(found, list) else [found]) if n is not None and _has_tests(n))
+        outcome.force_result([])
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(items):
+    if guard.ONLY:
+        items[:] = [i for i in items if (_id(i.nodeid) + "::").startswith(guard.ONLY)]
+
+
 def pytest_collection_finish(session):
+    if guard.LISTING:
+        _emit(e="files", files=sorted(set(_files)))
     _emit(e="items", ids=[_id(i.nodeid) for i in session.items], patterns=list(session.config.getini("python_files")))
 
 
 def pytest_runtest_logstart(nodeid, location):
     _now.update(id=_id(nodeid), phase="setup", blocked=False)
     _test.clear()
-    _test.update(attempts=0, reran=False, states=[], subs={}, message="", text="", error="")
-    _emit(e="start", id=_now["id"])
+    _test.update(attempts=0, reran=False, states=[], subs={}, message="", text="", error="", began=_clock())
+    _emit(e="start", id=_now["id"], at=_test["began"])
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -187,7 +220,7 @@ def pytest_runtest_logfinish(nodeid, location):
         _emit(e="done", id="%s %s" % (_now["id"], name), state=state, message=message, text=text, error="",
               parent=_now["id"])
     _emit(e="done", id=_now["id"], state=final, message=_test["message"], text=_test["text"], error=_test["error"],
-          parent=None)
+          parent=None, took=_clock() - _test["began"])
     _test.clear()
     _now.update(id=None, phase=None, blocked=False)
 

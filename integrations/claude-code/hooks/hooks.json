@@ -4,9 +4,6 @@
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "start"], "timeout": 30 }] }
     ],
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "start"], "timeout": 30 }] }
-    ],
     "Stop": [
       {
         "hooks": [
