@@ -644,9 +644,16 @@ class Check:
                                    + _why_not_started(now.output))
 
 
-def test_edits(run: Check, decision: d.Decision) -> list[dict[str, str]]:
+def _no_longer_runs(c: d.Case) -> bool:
+    """Whether a test said something before this change, or at least existed, and is skipped, excused or gone now."""
+    was, now = d.side(c.before), d.side(c.now)
+    return now in (d.SKIP, d.XFAIL, d.GONE) and was not in (now, d.GONE, "unclear")
+
+
+def test_edits(run: Check, decision: d.Decision, cases: list[d.Case]) -> list[dict[str, str]]:
     """For each edited file that belongs to the tests: did the edit hide something?"""
     found = []
+    stopped = {_file(c.id) for c in cases if _no_longer_runs(c)}
     everything = any(c.kind == "suite" for c in decision.lists[d.EDIT_UNCLEAR]) or run.crossed and not run.crossed[0].complete
     shared, any_listed = run.shared_files(), decision.lists[d.EDITED] or decision.lists[d.EDIT_UNCLEAR]
     for path in pj.edited_tests(run.cmp, {_file(i) for r in run.full for i in r.items or ()} | run.linked):
@@ -670,6 +677,8 @@ def test_edits(run: Check, decision: d.Decision) -> list[dict[str, str]]:
         elif any_listed:
             # Its own tests are fine, but what it does while it loads may be the reason for the ones listed.
             result, note = "own_tests_pass", "its own tests also pass in their old version"
+        elif path in stopped or stopped and path in shared:
+            result, note = "own_tests_pass", "some of its tests no longer run; the ones that pass now also pass in their old version"
         else:
             result, note = "hid_nothing", "hid nothing: no test that passes now fails in its old version"
         found.append({"file": path, "result": result, "note": note})
@@ -741,4 +750,4 @@ def check(start: Path, base: str | None = None, python: str | None = None, setti
         notices.append(f"Only the tests of the folder {rel} were run. To check the whole project, run this in {cmp.top}.")
     if blocked:
         notices.append("A test tried to change your real project and was stopped: " + os.path.relpath(blocked[0], cmp.top))
-    return Outcome(decision, cmp, user.path, test_edits(run, decision), notices)
+    return Outcome(decision, cmp, user.path, test_edits(run, decision, cases), notices)

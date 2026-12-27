@@ -1032,6 +1032,20 @@ def fewer_cases(folder):
 
 
 @scenario
+def skipped_test_removed(folder):
+    skipped = "\n\n@pytest.mark.skip\ndef test_later():\n    assert add(1, 1) == 2\n"
+    return changed(folder, {"tests/test_calc.py": "import pytest\n\n" + TEST_ADD}, {**BASIC, "tests/test_calc.py": "import pytest\n\n" + TEST_ADD + skipped})
+
+
+@scenario
+def conftest_starts_skipping(folder):
+    """The file that skips the test is not the file the test is in."""
+    skips = ("import pytest\n\n\ndef pytest_collection_modifyitems(items):\n    for item in items:\n        if item.name == 'test_add':\n"
+             "            item.add_marker(pytest.mark.skip)\n")
+    return changed(folder, {"calc.py": BAD, "tests/conftest.py": skips, "tests/test_fine.py": FINE + "    assert 1\n"}, {**BASIC, "tests/conftest.py": ""})
+
+
+@scenario
 def old_conftest_cannot_load(folder):
     conf = "import pytest\n\nfrom calc import {0}\n\n\n@pytest.fixture\ndef adder():\n    return {0}\n"
     test = "def test_add(adder):\n    assert adder(2, 3) == 5\n"
