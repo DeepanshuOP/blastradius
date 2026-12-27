@@ -16,22 +16,28 @@ from src.check import related
 from src.check.runner import _FAILISH, Check, Run, Settings, _file
 
 
+def how_much(tests: int, files: int, of: int) -> str:
+    """How much ran, as the start of a sentence: for the report and for the plugin."""
+    return f"Only {tests:,} test{' was' if tests == 1 else 's were'} run, from {files:,} of {of:,} test files"
+
+
 @dataclass
 class Part:
     """How much of the suite ran."""
 
-    ran: int = 0                                         # tests that were compared: none when the comparison can't be trusted
-    of: int = 0
-    files: list[str] = field(default_factory=list)       # test files that ran, most related first
+    tests: int = 0                                       # tests that were compared: none when the comparison can't be trusted
+    ran: int = 0                                         # test files that ran to their end on both sides
+    of: int = 0                                          # test files there are, those this change deleted included
+    files: list[str] = field(default_factory=list)       # test files that ran, some perhaps not to their end; most related first
     whole_suite_tried: bool = False
     hung: str = ""
     in_time: bool = False                                # the last group was not stopped by the clock
 
     def reason(self) -> str:
         """The sentence that keeps a part from looking like the whole."""
-        if not self.ran and not (self.files and self.in_time):
+        if not self.tests and not (self.files and self.in_time):
             return "There was no time to run even one test on both the old and the new code." + self.hung
-        return f"Only {self.ran:,} of {self.of:,} tests were run, the ones most related to this change." + self.hung
+        return f"{how_much(self.tests, len(self.files), self.of)}, the ones most related to this change." + self.hung
 
 
 def _join(runs: list[Run]) -> Run:
@@ -49,7 +55,7 @@ def _join(runs: list[Run]) -> Run:
 
 
 def _find(make: Callable[[], Check], whole: Check | None) -> Check:
-    """Which tests there are now. The unfinished run of the whole suite knows, if it got that far."""
+    """Which files have tests now. The unfinished run of the whole suite knows, if it got that far."""
     if whole and whole.now[0].items is not None:
         return whole
     found = make()
@@ -97,15 +103,15 @@ def run_related(make: Callable[[], Check], whole: Check | None, settings: Settin
         return out, [], part
 
     failed = {i if (copies.new / i).is_file() else _file(i) for i, e in [*now.results.items(), *now.loads.items()] if e["state"] in _FAILISH}
-    files = {f for f in {_file(i) for i in now.items} | failed if (copies.new / f).is_file()}
+    files = {f for f in now.files | {_file(i) for i in now.items} | failed if (copies.new / f).is_file()}
     first = list(settings.related or [])
     moved = set(cmp.moved.values())
     if any(p not in files and p not in moved and (p in first or status != "A" and pj.is_test_file(p) and not p.endswith("conftest.py"))
            for p, status in cmp.changed.items()):
-        old = make()                                     # a test file is gone, or has no tests any more: ask the old code
+        old = make()                                     # a test file is gone: ask the old code
         old.listing = True
-        files |= {f for i in old._run(old.old, None, "Finding the tests", share=1 / 3).items or () if (f := _file(i)) in cmp.changed}
-    part.of = len(now.items)
+        files |= {f for f in old._run(old.old, None, "Finding the test files", share=1 / 3).files if f in cmp.changed}
+    part.of = len(files)
 
     if not files:
         found.judge()
@@ -130,8 +136,10 @@ def run_related(make: Callable[[], Check], whole: Check | None, settings: Settin
         part.files += check.group                        # without the files that a cut-off run never got to
         part.hung = part.hung or _hanging(check)
         part.in_time = not (new.timed_out or old.timed_out or any(r.exit_code is None for r in (new, old)))
-        for i in now.items & new.results.keys():
-            part.ran += i in old.results or old.items is not None and i not in old.items
+        both = {i for i in new.results.keys() & (new.items or set()) if i in old.results or old.items is not None and i not in old.items}
+        part.tests += len(both)
+        part.ran += len(set(check.group) - {_file(i) for r in (new, old) for i in (r.items or set()) - r.results.keys()}
+                        - {_file(i) for i in (new.items or set()) - both})
         if check.untrusted or not check.group or any(d.classify(c.before, c.now)[0] in (d.BROKEN, d.REMOVED) for c in some):
             break
         queue = [f for f in queue if f not in check.group]
@@ -156,9 +164,9 @@ def run_related(make: Callable[[], Check], whole: Check | None, settings: Settin
     if not one.untrusted:
         one.nothing_works()
     if one.untrusted:
-        part.ran, part.files = 0, []
+        part.tests, part.ran, part.files = 0, 0, []
     cases = list({(c.id, c.kind): c for c in cases}.values())        # an ignored or shared file is the same in every group
-    complete = part.ran == part.of and part.files and set(part.files) >= files and one.now[0].ended and one.before[0].ended
+    complete = part.ran == part.of and part.files and one.now[0].ended and one.before[0].ended
     if complete and not one.untrusted:
         return one, cases, None
     one.group, one.known = part.files, files
@@ -166,4 +174,4 @@ def run_related(make: Callable[[], Check], whole: Check | None, settings: Settin
     return one, cases, part
 
 
-__all__ = ["Part", "run_related"]
+__all__ = ["Part", "how_much", "run_related"]

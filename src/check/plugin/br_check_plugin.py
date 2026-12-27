@@ -76,6 +76,30 @@ def pytest_collectreport(report):
           error=message.partition(":")[0] if outcome == "fail" else "")
 
 
+_files = []
+
+
+def _has_tests(node):
+    """With --doctest-modules every file of code is asked for examples; one without any is not a file with tests."""
+    if "Doctest" not in type(node).__name__:
+        return True
+    try:
+        with open(os.path.join(_ROOT, _id(node.nodeid)), encoding="utf-8", errors="replace") as f:
+            return ">>>" in f.read()
+    except OSError:
+        return True
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_collect_file():
+    """When only the files are wanted: pytest finds them by the project's own rules, and none is loaded, which is slow."""
+    outcome = yield
+    if guard.LISTING:
+        found = outcome.get_result()
+        _files.extend(_id(n.nodeid) for n in (found if isinstance(found, list) else [found]) if n is not None and _has_tests(n))
+        outcome.force_result([])
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(items):
     if guard.ONLY:
@@ -83,6 +107,8 @@ def pytest_collection_modifyitems(items):
 
 
 def pytest_collection_finish(session):
+    if guard.LISTING:
+        _emit(e="files", files=sorted(set(_files)))
     _emit(e="items", ids=[_id(i.nodeid) for i in session.items], patterns=list(session.config.getini("python_files")))
 
 

@@ -37,6 +37,7 @@ _OTHER = tuple(_CFG["other_sources"])     # another checkout the project is inst
 _NAMES = frozenset(_CFG["names"])         # top-level names the project provides
 _CHANGED = frozenset(_CFG["changed"])     # full real paths of the files that changed
 ONLY = tuple(_CFG.get("only", ()))        # the tests to run, or folders, files and classes of them; empty: all
+LISTING = bool(_CFG.get("listing"))       # only find the files with tests
 _OUT = open(_CFG["events"], "a", encoding="utf-8")
 _WRITE = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 _CODE = (".py", ".pyc", ".so", ".pyd")

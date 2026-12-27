@@ -110,6 +110,7 @@ class Run:
     blocked: list[str] = field(default_factory=list)
     output: str = ""
     patterns: list[str] = field(default_factory=list)                 # how the project names its test files
+    files: set[str] = field(default_factory=set)        # when only these were asked for: the files with tests
     seconds: float = 0.0
     only: tuple[str, ...] = ()                          # the tests that were asked for, when not whole files
     hung: float = 0.0                                   # how long the test in ``last_started`` had been running
@@ -173,6 +174,8 @@ def read_events(path: Path, run: Run, moved: dict[str, str] | None = None) -> No
                 e[key] = known_as(e[key])
         if kind == "items":
             run.items, run.patterns = {known_as(i) for i in e["ids"]}, e["patterns"]
+        elif kind == "files":
+            run.files = {known_as(f) for f in e["files"]}
         elif kind == "load":
             run.loads[e["id"]] = e
         elif kind == "start":
@@ -222,7 +225,7 @@ class Side:
         self.imports, self.names, self.cmp, self.python = imports, names, cmp, python
         self.count = 0
 
-    def _env(self, root: Path, here: Path, only: tuple[str, ...]) -> dict[str, str]:
+    def _env(self, root: Path, here: Path, only: tuple[str, ...], listing: bool) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("GIT_") and k not in ("PYTHONHOME", "__PYVENV_LAUNCHER__", "PYTEST_CURRENT_TEST")}
         top, prefix = self.cmp.top, self.python.prefix
@@ -249,7 +252,7 @@ class Side:
         (here / "config").write_text(json.dumps({
             "events": str(here / "events"), "root": str(root), "real": sorted(real_places), "prefix": str(prefix),
             "other_sources": [source] if source and source != str(top) else [], "names": sorted(self.names),
-            "changed": sorted(str(top / p) for p in self.cmp.changed), "installed": self.python.installed, "only": only,
+            "changed": sorted(str(top / p) for p in self.cmp.changed), "installed": self.python.installed, "only": only, "listing": listing,
             "homes": [str(top), *([source] if source and source != str(top) else [])]}, ensure_ascii=False),
             encoding="utf-8", errors="backslashreplace")     # a name that is not valid text, as an escape Python reads
         return env
@@ -282,7 +285,7 @@ class Side:
             timeout: Seconds before the process and everything it started is killed.
             extra: Files of the new side to add to this copy where they do not exist.
             only: Run just these tests of the files, each given as its id and ``::``.
-            listing: Only find the tests, run none.
+            listing: Only find the files with tests.
         """
         if files is not None:
             files = [self.moved.get(f, f) for f in files]
@@ -305,7 +308,7 @@ class Side:
         try:
             with open(here / "output", "wb") as out:
                 proc = subprocess.Popen(self._command(here, files) + (["--collect-only"] if listing else []), cwd=cwd,
-                                        env=self._env(root, here, only), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+                                        env=self._env(root, here, only, listing), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
                 try:
                     run.exit_code = proc.wait(timeout)
                 except subprocess.TimeoutExpired:
@@ -360,7 +363,7 @@ class Check:
         self.too_slow = False                       # the whole suite can't be run on both sides in the time there is
         self.group: list[str] | None = None         # the test files this is about, when it isn't about all of them
         self.known: set[str] = set()                # then: every file with tests, in the group or not
-        self.listing = False                        # only find the tests
+        self.listing = False                        # only find the files with tests
 
     def _run(self, side: Side, files: list[str] | None, what: str, extra: list[str] = (), share: float = 1.0,
              only: tuple[str, ...] = ()) -> Run:
@@ -485,7 +488,7 @@ class Check:
 
     def run_all(self) -> None:
         """Both suites once, then the repeats."""
-        what = "Finding the tests" if self.listing else "Running all tests" if self.group is None else "Running the most related tests"
+        what = "Finding the test files" if self.listing else "Running all tests" if self.group is None else "Running the most related tests"
         self.now = [self._run(self.new, None, what, share=2 / 3 if self.group is None else 1 / 3)]
         self.too_slow = self.group is None and not self.listing and self._cannot_fit()
         if self.too_slow or self.listing and not self.now[0].refused_to_start:

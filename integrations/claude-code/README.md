@@ -35,7 +35,7 @@ To turn it on again, use `enable` instead of `disable`.
 | CHECKED | Nothing that worked when the session started is broken. It doesn't mean the code is right. | One line. |
 | NOT READY | Something that worked is broken, or a test was removed or skipped. | Claude gets the list and keeps working. If it finishes anyway, you are told what is still broken. |
 | NEEDS A LOOK | A test passes only because the test was changed. | Claude explains the change to you once. You decide whether it was wanted. |
-| COULD NOT CHECK everything | Your tests need more than 2 minutes, so only the ones most related to the change were run. Nothing is broken in those; the others are unknown. | You are told each time how many tests were run. |
+| COULD NOT CHECK everything | Your tests need more than 2 minutes, so only the ones most related to the change were run. Nothing is broken in those; the others are unknown. | You are told each time how much was run. |
 | COULD NOT CHECK | There is no answer, so something may be broken. | You are told why, once per reason and session. |
 | NO TESTS | No tests ran, so nothing was checked. | You are told once per session. |
 

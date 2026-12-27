@@ -143,7 +143,7 @@ def as_json(outcome: Outcome) -> dict:
         "edited_tests": [e["file"] for e in outcome.edits], "test_edits": outcome.edits,
         "moved_tests": [{"from": old, "to": new} for new, old in sorted(cmp.moved.items())] if cmp else [], "notices": outcome.notices, "reasons": dec.reasons,
         # Only there when some of the tests did not run; the verdict is never CHECKED then.
-        **({"part": {"ran": part.ran, "of": part.of, "files": part.files, "hanging": part.hung.strip(), "out_of_time": not part.in_time,
+        **({"part": {"tests": part.tests, "ran": part.ran, "of": part.of, "files": part.files, "hanging": part.hung.strip(), "out_of_time": not part.in_time,
                       "whole_suite_tried": part.whole_suite_tried}} if part else {}),
     }
 

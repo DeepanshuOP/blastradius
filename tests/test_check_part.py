@@ -103,7 +103,7 @@ def test_scenario(name: str, answers) -> None:
         assert "part" not in answer, shown
     else:
         part = answer["part"]
-        assert (part["ran"], part["of"]) == (want.get("ran", part["ran"]), want["of"]), shown
+        assert (part["tests"], part["ran"], part["of"]) == (want.get("tests", part["tests"]), want.get("ran", part["ran"]), want["of"]), shown
         assert part["ran"] < part["of"] or not part["of"], shown
         assert part["whole_suite_tried"] == want.get("tried", False), shown
     if "reason" in want:

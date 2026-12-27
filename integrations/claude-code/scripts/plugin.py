@@ -166,7 +166,8 @@ def names(answer: dict, *lists: str) -> str:
 
 
 def _so_many(answer: dict) -> str:
-    return f"{answer['part']['ran']:,} of {answer['part']['of']:,}"
+    from src.check.part import how_much
+    return how_much(answer["part"]["tests"], len(answer["part"]["files"]), answer["part"]["of"])
 
 
 def part_only(answer: dict, since: str, explain: bool) -> str:
@@ -179,14 +180,14 @@ def part_only(answer: dict, since: str, explain: bool) -> str:
         " ".join(answer["reasons"][1:]) or f"Nothing that worked {since} is broken in those."
     clear += f" {answer['part']['hanging']}" if answer["part"]["hanging"] else ""
     if not explain:
-        return f"COULD NOT CHECK everything: only {_so_many(answer)} tests were run. {clear}"
+        return f"COULD NOT CHECK everything. {_so_many(answer)}. {clear}"
     return (f"COULD NOT CHECK everything, so something may still be broken. This project's tests need more than the {WAIT // 60} minutes an automatic "
-            f"check waits, so only the ones most related to this change were run: {_so_many(answer)}. {clear} To check everything, type /blastradius:check")
+            f"check waits, so it runs the ones most related to the change. {_so_many(answer)}. {clear} To check everything, type /blastradius:check")
 
 
 def for_the_person(answer: dict, since: str) -> str:
     """The answer in plain words, for someone who may not read code."""
-    more = f" Only {_so_many(answer)} tests were run, so there may be more." if answer.get("part", {}).get("files") else ""
+    more = f" {_so_many(answer)}, so there may be more." if answer.get("part", {}).get("files") else ""
     edited, unclear = names(answer, "passes_only_because_edited"), names(answer, "edit_cannot_tell")
     looks = []
     if edited:
@@ -215,7 +216,7 @@ def for_claude(answer: dict, late: bool) -> str:
     start = "the code of" if late else "the code from the start of this session,"
     lines = [f"BlastRadius ran this project's tests on {start} commit {answer['compared_with']['commit'][:7]}, and on the code as it is now."]
     if answer.get("part", {}).get("files"):
-        lines.append(f"There was only time for {_so_many(answer)} tests, the ones most related to the change, so more may be broken.")
+        lines.append(f"{_so_many(answer)}, the ones most related to the change, so more may be broken.")
     for key, title in _SECTIONS.items():
         cases = answer[key]
         if cases:
@@ -337,14 +338,14 @@ def stop(event: dict, notes: Notes, data: str) -> dict:
         elif answer and not part and answer["verdict"] != "COULD_NOT_CHECK":
             mark.unlink()                                        # everything ran in time, so next time the whole suite again
             notes.slow = False
-    nothing = not part["ran"] and part["out_of_time"] if part else late
+    nothing = not part["tests"] and part["out_of_time"] if part else late
     if answer is None or answer["verdict"] == "COULD_NOT_CHECK" and nothing:
         notes.slow, notes.hopeless = True, related is not None
         return unknown(too_slow)
     # What was broken stays on the list until it has run again.
     left = [f for f in notes.broken if part and f not in part["files"]]
     notes.broken = sorted({c["id"].partition("::")[0] for k in _SECTIONS for c in answer[k]} | set(left))
-    if answer["verdict"] == "COULD_NOT_CHECK" and part and part["ran"]:
+    if answer["verdict"] == "COULD_NOT_CHECK" and part and part["tests"]:
         text = part_only(answer, since, "part" not in notes.told)
         notes.told += ["part"] if "part" not in notes.told else []
         return finish(text + (f" Not run again, so perhaps still broken: {', '.join(left)}." if left else ""))

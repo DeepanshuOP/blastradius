@@ -282,9 +282,9 @@ def test_a_slow_project_gets_its_related_tests_and_is_remembered(claude, plugin,
     write(claude.project, {"calc.py": BAD})
     first = claude.stop()
     assert "Running all tests" in claude.progress
-    assert blocked(first) and "tests/test_calc.py::test_add: worked before, fails now" in first["reason"] and "of 31 tests" in first["reason"]
+    assert blocked(first) and "tests/test_calc.py::test_add: worked before, fails now" in first["reason"] and "of 31 test files" in first["reason"]
     again = said(claude.stop())
-    assert again.startswith("BlastRadius: NOT READY. Failing now, and not when this session started: test_add. Only ") and again.endswith(" of 31 tests were run, so there may be more.")
+    assert again.startswith("BlastRadius: NOT READY. Failing now, and not when this session started: test_add. Only ") and again.endswith(" of 31 test files, so there may be more.")
     git(claude.project, "checkout", "--quiet", "--", "calc.py")
     claude.session = "another-one"
     claude.start()
@@ -310,11 +310,11 @@ def test_a_part_is_explained_once_and_then_told_in_one_line(claude, plugin, tmp_
     write(claude.project, {"calc.py": GOOD + "\n"})
     assert said(claude.stop()) == (
         "BlastRadius: COULD NOT CHECK everything, so something may still be broken. This project's tests need more than the 2 minutes an automatic check "
-        "waits, so only the ones most related to this change were run: 1 of 9. Nothing that worked when this session started is broken in those. "
+        "waits, so it runs the ones most related to the change. Only 1 test was run, from 1 of 9 test files. Nothing that worked when this session started is broken in those. "
         "To check everything, type /blastradius:check")
     for n in range(2, 4):
         write(claude.project, {"calc.py": GOOD + "\n" * n})
-        assert said(claude.stop()) == ("BlastRadius: COULD NOT CHECK everything: only 1 of 9 tests were run. "
+        assert said(claude.stop()) == ("BlastRadius: COULD NOT CHECK everything. Only 1 test was run, from 1 of 9 test files. "
                                        "Nothing that worked when this session started is broken in those.")
 
 
