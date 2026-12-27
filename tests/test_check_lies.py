@@ -158,8 +158,9 @@ def hang_after_a_real_break(folder):
 
 @scenario
 def total_time_runs_out(folder):
-    return changed(folder, {"calc.py": BAD}, {**BASIC, "tests/test_slow.py": "import time\n\n\ndef test_slow():\n    time.sleep(300)\n"},
-                   args=["--total-timeout", "6"])
+    """The only test that could find the break never gets that far, so the answer doesn't depend on the computer's speed."""
+    slow = TEST_ADD.replace("from calc", "import time\n\nfrom calc").replace("    assert", "    time.sleep(300)\n    assert")
+    return changed(folder, {"calc.py": BAD}, {**BASIC, "tests/test_calc.py": slow}, args=["--total-timeout", "6"])
 
 
 @scenario
