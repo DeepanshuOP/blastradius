@@ -148,9 +148,9 @@ def for_the_person(answer: dict) -> str:
         looks.append(f"{unclear}: nobody can tell whether the edited tests hide something that broke. Ask Claude what was changed, and why.")
     if answer["verdict"] == "NOT_READY":
         broken, gone = names(answer, "broken"), names(answer, "removed_or_skipped")
-        parts = [f"Broken: {broken}."] if broken else []
+        parts = [f"Failing now, and not when this session started: {broken}."] if broken else []
         parts += [f"No longer tested, because the test was removed or skipped: {gone}."] if gone else []
-        return " ".join(["NOT READY.", *parts, "All of this is measured against the start of this session.", *looks])
+        return " ".join(["NOT READY.", *parts, *looks])
     if answer["verdict"] == "NEEDS_A_LOOK":
         return " ".join(["NEEDS A LOOK.", *looks])
     already = answer["summary"].partition(" is broken.")[2].replace(" there ", " then ")
@@ -267,7 +267,8 @@ def stop(event: dict, notes: Notes) -> dict:
         notes.slow = True
         return unknown(too_slow)
     if answer["verdict"] == "COULD_NOT_CHECK":
-        return unknown(answer["summary"])
+        unsteady = names(answer, "cannot_tell", "unreliable")
+        return unknown(answer["summary"] + (f" It is about {unsteady}." if unsteady else ""))
     if answer["verdict"] == "NO_TESTS":
         return finish("NO TESTS ran, so nothing was checked and something may be broken.", "no tests")
 

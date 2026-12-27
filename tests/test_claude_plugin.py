@@ -131,7 +131,7 @@ def test_the_same_code_never_sends_claude_back_twice(claude) -> None:
     claude.start()
     write(claude.project, {"calc.py": BAD})
     assert blocked(claude.stop())
-    assert said(claude.stop()).startswith("BlastRadius: NOT READY. Broken: test_add.")
+    assert said(claude.stop()).startswith("BlastRadius: NOT READY. Failing now, and not when this session started: test_add.")
     assert claude.stop() == {}
 
 
@@ -142,7 +142,7 @@ def test_changing_code_sends_claude_back_three_times_at_most(claude) -> None:
         write(claude.project, {"calc.py": BAD + "#" * n + "\n"})
         results.append(claude.stop())
     assert [blocked(r) for r in results] == [True, True, True, False, False]
-    assert all("NOT READY. Broken: test_add." in said(r) for r in results[3:])
+    assert all("NOT READY. Failing now, and not when this session started: test_add." in said(r) for r in results[3:])
     claude.message = "m2"                                        # the person says something: Claude may be sent back again
     write(claude.project, {"calc.py": BAD + "# again\n"})
     assert blocked(claude.stop())
@@ -173,7 +173,7 @@ def test_what_claude_explained_is_not_asked_again_but_the_person_hears_it(claude
     assert "test_not_built_yet" in said(claude.stop())
     claude.message = "m2"
     write(claude.project, {"calc.py": GOOD + "\n"})
-    assert "NOT READY. Broken: test_not_built_yet." in said(claude.stop())
+    assert "NOT READY. Failing now, and not when this session started: test_not_built_yet." in said(claude.stop())
     write(claude.project, {"calc.py": BAD})                      # something new is another matter
     assert blocked(claude.stop())
 
@@ -209,6 +209,15 @@ def test_could_not_check_is_told_once_per_reason_and_claude_is_not_sent_back(cla
     assert "/blastradius:check --python" in first
     write(claude.project, {"calc.py": BAD + "\n"})
     assert claude.stop() == {}
+
+
+def test_an_unclear_answer_names_the_test(claude) -> None:
+    claude.start()
+    flips = ("import tempfile\nfrom pathlib import Path\n\n\ndef test_coin():\n    seen = Path(tempfile.gettempdir()) / 'coin'\n"
+             "    count = int(seen.read_text()) if seen.exists() else 0\n    seen.write_text(str(count + 1))\n    assert count % 2\n")
+    claude.env["TMPDIR"] = str(claude.data.parent)
+    write(claude.project, {"tests/test_coin.py": flips})
+    assert said(claude.stop()).endswith("It is about test_coin.")
 
 
 def test_silence_never_follows_a_break(claude, tmp_path, python) -> None:

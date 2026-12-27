@@ -15,7 +15,7 @@
             "command": "sh",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "stop"],
             "timeout": 180,
-            "statusMessage": "BlastRadius is checking whether this change broke anything (2 minutes at most)"
+            "statusMessage": "BlastRadius is checking what this change broke, 2 minutes at most"
           }
         ]
       }
