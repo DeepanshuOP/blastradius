@@ -40,6 +40,10 @@ class CannotCheck(Exception):
         self.notices = notices or []
 
 
+class NothingChanged(CannotCheck):
+    """The code is the same as at the commit it would be compared with."""
+
+
 def git_env() -> dict[str, str]:
     """This process's environment without anything that points git elsewhere or lets it write or fetch."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -165,7 +169,7 @@ def compare(start: Path, base: str | None = None) -> Comparison:
     staged = _against_files(top, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--diff-filter=A", "HEAD", "--")
     out.uncommitted = sorted({*out.uncommitted, *(p for p in staged.split("\0") if p)})
     if not out.changed:
-        raise CannotCheck(f"Nothing has changed since commit {out.short} ({why}).", notices)
+        raise NothingChanged(f"Nothing has changed since commit {out.short} ({why}).", notices)
     return out
 
 
@@ -477,7 +481,7 @@ def put(src: Path, side: Path, path: str) -> None:
     A link or file that stands where ``path`` needs a folder is replaced. Writing through such a link would change files
     outside the copy, perhaps the user's own.
     """
-    for folder in reversed(PurePosixPath(path).parents[:-1]):
+    for folder in reversed(list(PurePosixPath(path).parents)[:-1]):
         if (side / folder).is_symlink() or (side / folder).is_file():
             (side / folder).unlink()
             break

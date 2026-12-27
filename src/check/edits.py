@@ -48,7 +48,7 @@ def behind_links(cmp: pj.Comparison, copies: pj.Copies, with_tests: set[str]) ->
     """Changed files that pytest knows by another path: test files, or folders named like tests, that are links."""
     targets = set()
     for side in (copies.old, copies.new):
-        for path in {p for f in with_tests for p in (PurePosixPath(f), *PurePosixPath(f).parents[:-1])}:
+        for path in {p for f in with_tests for p in (PurePosixPath(f), *list(PurePosixPath(f).parents)[:-1])}:
             real = (side / path).resolve()
             if (side / path).is_symlink() and side.resolve() in real.parents and (str(path) in with_tests or pj.TESTS_FOLDER.fullmatch(path.name.lower())):
                 targets.add(real.relative_to(side.resolve()))
@@ -85,7 +85,7 @@ def _tests_in_code(text: str, names: set[str]) -> dict[str, list]:
         if getattr(node, "name", None) in names:
             found["tests"].append(ast.dump(node))
         elif isinstance(node, (ast.Assign, ast.AnnAssign)) and "'__test__'" in ast.dump(node):
-            entries = zip(node.value.keys, node.value.values, strict=True) if isinstance(node.value, ast.Dict) else [node]
+            entries = zip(node.value.keys, node.value.values) if isinstance(node.value, ast.Dict) else [node]
             found["tests"] += [ast.dump(ast.Tuple(list(e))) if isinstance(e, tuple) else ast.dump(e) for e in entries]
     return found
 

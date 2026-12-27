@@ -25,7 +25,9 @@
     "failed_before_only_test_edited": {"verdict": "NEEDS_A_LOOK", "passes_only_because_edited": ["test_add"], "note_has": "as it did before"},
     "code_fixed_and_test_tidied":    {"verdict": "CHECKED", "fixed": ["test_add"], "edits": {"tests/test_calc.py": "hid_nothing"}},
     "break_beside_a_hidden_one":     {"verdict": "NOT_READY", "broken": ["test_add"], "passes_only_because_edited": ["test_add_more"]},
-    "fewer_cases":                   {"verdict": "NOT_READY", "removed_or_skipped": ["test_add[2]"]},
+    "fewer_cases":                   {"verdict": "NOT_READY", "removed_or_skipped": ["test_add[2]"], "edits": {"tests/test_calc.py": "own_tests_pass"}},
+    "skipped_test_removed":          {"verdict": "CHECKED", "edits": {"tests/test_calc.py": "own_tests_pass"}},
+    "conftest_starts_skipping":      {"verdict": "NOT_READY", "removed_or_skipped": ["test_add"], "edits": {"tests/conftest.py": "own_tests_pass", "tests/test_fine.py": "hid_nothing"}},
 
     "renamed_and_imported_at_the_top": {"verdict": "NEEDS_A_LOOK", "edit_cannot_tell": ["tests/test_calc.py"], "edits": {"tests/test_calc.py": "cannot_tell"}, "note_has": "cannot import name 'add'",
                                       "summary": "Someone should confirm that tests/test_calc.py was meant to change."},

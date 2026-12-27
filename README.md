@@ -18,6 +18,7 @@ BlastRadius tells a team, for each pull request, which tests are most at risk, r
 |---|---|---|
 | **GitHub Action** | a comment on every pull request, with inline suggestions for validated patches | copy [`integrations/github-actions/blastradius-bot.yml`](integrations/github-actions/blastradius-bot.yml), follow [`BOT_SETUP.md`](integrations/github-actions/BOT_SETUP.md) |
 | **Jenkins** | Jenkins stays the executor; BlastRadius decides order, triage and fix | [`integrations/jenkins/Jenkinsfile`](integrations/jenkins/Jenkinsfile) (an example, not deployed on a Jenkins server) |
+| **Claude Code plugin** | before Claude says it is done, `blastradius check` runs; Claude goes back if something broke, and you are told what could not be confirmed (D-74) | [`integrations/claude-code/`](integrations/claude-code/README.md), built with `python scripts/build_claude_plugin.py` (not published yet) |
 | **Command line** | `impact`, `ask`, `bot`, `pipeline` | `uv run --extra graph --extra ml --extra rag python -m src.agents --help` |
 
 A live example, the bot's comment on a pull request in a sandbox repository: <https://github.com/DeepanshuOP/itsdangerous/pull/1>.

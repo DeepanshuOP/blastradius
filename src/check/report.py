@@ -51,7 +51,7 @@ def _still_failing(cases: list[d.Case]) -> str:
     if not kinds:
         return ""
     parts = [f"{n} {kind}{'s' if n > 1 else ''}" for kind, n in sorted(kinds.items())]
-    was, fail = ("was", "fails") if kinds.total() == 1 else ("were", "fail")
+    was, fail = ("was", "fails") if sum(kinds.values()) == 1 else ("were", "fail")
     return f" {' and '.join(parts)} {was} already failing there and still {fail}."
 
 

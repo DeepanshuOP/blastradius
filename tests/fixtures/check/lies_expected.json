@@ -33,7 +33,7 @@
     "failure_hidden_by_shared_name": {"verdict": "NOT_READY", "broken": ["TestB::test_shared"], "already_broken": ["TestA::test_shared"]},
     "failure_hidden_by_subtest":     {"verdict": "NOT_READY", "broken": ["test_many (n=2)"], "already_broken": ["test_many (n=1)", "test_many"]},
     "teardown_fails":                {"verdict": "NOT_READY", "broken": ["test_with_cleanup"]},
-    "marked_expected_to_fail":       {"verdict": "NOT_READY", "removed_or_skipped": ["test_add"], "edited_tests": ["tests/test_calc.py"]},
+    "marked_expected_to_fail":       {"verdict": "NOT_READY", "removed_or_skipped": ["test_add"], "edited_tests": ["tests/test_calc.py"], "edits": {"tests/test_calc.py": "own_tests_pass"}},
     "unexpected_pass":               {"verdict": "CHECKED"},
     "fixed_by_change":               {"verdict": "CHECKED", "fixed": ["test_add"], "summary": "Nothing that worked at commit <id> is broken."},
     "failing_test_deleted":          {"verdict": "CHECKED", "already_broken": ["test_old_bug"], "edited_tests": ["tests/test_calc.py"], "summary": "Nothing that worked at commit <id> is broken."},

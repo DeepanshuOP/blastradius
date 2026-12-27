@@ -47,3 +47,6 @@ demo-web/tsconfig.tsbuildinfo
 paper/draft/*.aux
 paper/draft/*.blg
 paper/draft/*.log
+
+# Output of scripts/build_claude_plugin.py
+/dist/

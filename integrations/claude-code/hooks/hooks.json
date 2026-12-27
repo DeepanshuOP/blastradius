@@ -1,0 +1,24 @@
+{
+  "description": "Saves the commit a session starts from, and checks the code before Claude finishes",
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "start"], "timeout": 30 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "start"], "timeout": 30 }] }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "stop"],
+            "timeout": 180,
+            "statusMessage": "BlastRadius is checking what this change broke, 2 minutes at most"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+# BlastRadius for Claude Code
+
+Claude says "done". Did it break something that worked before? If you can't judge the code yourself, this plugin asks your project's own tests, before Claude finishes.
+
+It runs your tests on the code from the start of the session and on the code now, and compares them. No AI decides the answer, and nothing leaves your computer.
+
+## Install
+
+In a terminal:
+
+```
+claude plugin install blastradius --marketplace DeepanshuOP/blastradius-check
+```
+
+Then start a new Claude Code session in your project's folder. There is nothing to set up.
+
+You need Linux, macOS or WSL, git, Python 3.9 or newer, and a project tested with [pytest](https://docs.pytest.org).
+
+## Know this first: it runs your tests without asking
+
+Whenever Claude has changed code and is about to finish, your project's tests run. That includes code Claude has just written, even if you normally approve every command yourself, and it happens outside Claude Code's sandbox. The tests run in temporary copies, which are deleted afterwards. Files that git ignores, such as `.env`, are copied too, because tests may need them.
+
+**To turn it off for one project**, run this in the project's folder and start a new session:
+
+```
+claude plugin disable blastradius@blastradius --scope local
+```
+
+To turn it on again, use `enable` instead of `disable`.
+
+## What you will see
+
+| Answer | What it means | What happens |
+|---|---|---|
+| CHECKED | Nothing that worked when the session started is broken. It doesn't mean the code is right. | One line. |
+| NOT READY | Something that worked is broken, or a test was removed or skipped. | Claude gets the list and keeps working. If it finishes anyway, you are told what is still broken. |
+| NEEDS A LOOK | A test passes only because the test was changed. | Claude explains the change to you once. You decide whether it was wanted. |
+| COULD NOT CHECK | There is no answer, so something may be broken. | You are told why, once per reason and session. |
+| NO TESTS | No tests ran, so nothing was checked. | You are told once per session. |
+
+To check at any time, type:
+
+```
+/blastradius:check
+```
+
+## Good to know
+
+- **It never traps you.** Claude is sent back at most 3 times for one message of yours, and never twice for the same code. Esc stops a check like anything else.
+- **It waits 2 minutes at most.** If your tests need longer, it says so once and stops checking by itself for that session. `/blastradius:check` waits up to 40 minutes.
+- **It is quiet when no code changed.** Edits to `.md` and `.rst` files don't count as code.
+- **Everything since the start of the session counts as the change**, also a `git pull`, a switch to another branch, and edits you hadn't committed when you started. `/clear` starts a new session.
+- **It knows only what your tests know.** What no test covers can break unseen.
+- **Your files and your git history are never changed.**
+
+## Remove
+
+```
+claude plugin uninstall blastradius@blastradius
+```
+
+MIT licence; `lib/tomli` is [tomli](https://github.com/hukkin/tomli), under its own MIT licence. Written in [DeepanshuOP/blastradius](https://github.com/DeepanshuOP/blastradius) under `integrations/claude-code`, where its tests are; please report problems there.

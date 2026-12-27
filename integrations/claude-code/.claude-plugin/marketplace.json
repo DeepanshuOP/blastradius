@@ -1,0 +1,12 @@
+{
+  "name": "blastradius",
+  "description": "Tells you what your latest code change broke.",
+  "owner": { "name": "Deepanshu, Prisha Vadhavkar, Sanskriti Singh" },
+  "plugins": [
+    {
+      "name": "blastradius",
+      "source": "./",
+      "description": "Before Claude says it is done, checks what the change broke. For Python projects tested with pytest."
+    }
+  ]
+}
