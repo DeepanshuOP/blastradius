@@ -30,7 +30,7 @@ To turn it on again, use `enable` instead of `disable`.
 
 ## Know this too: on slow projects most breaks may be missed
 
-If all your tests don't fit in 2 minutes, only a part of them is run after a change, and **most breaks may be missed**. In our own exam with planted bugs, that part missed more of them than it found. You are told every time that only a part was checked. It is never called CHECKED. To run all your tests, type `/blastradius:check`.
+If all your tests don't fit in 2 minutes, only a part of them is run after a change, and **most breaks may be missed**. In our first exam with 70 planted bugs, that part found 18. Of 8 random bugs in a larger project, it found 3. You are told every time that only a part was checked. It is never called CHECKED. To try checking everything, type `/blastradius:check`. On a very large project even that can end without an answer.
 
 ## What you will see
 
@@ -52,7 +52,7 @@ To check at any time, type:
 ## Good to know
 
 - **It never traps you.** Claude is sent back at most 3 times for one message of yours, and never twice for the same code. Esc stops a check like anything else.
-- **It waits 2 minutes at most.** If all your tests don't fit in that, it runs the ones most related to the change: the test files that were changed, are named after a changed file, or use the name of something that was changed. It stops when those have run, and always says that only a part was checked. A break in the other tests stays unseen until you run `/blastradius:check`, which waits up to 40 minutes.
+- **It waits 2 minutes at most.** If all your tests don't fit in that, it runs the ones most related to the change: the test files that were changed, are named after a changed file, or use the name of something that was changed. It stops when those have run, and always says that only a part was checked. A break in the other tests stays unseen unless `/blastradius:check` finds it, which waits up to 40 minutes.
 - **It remembers for a week that a project is slow.** The first check of such a project takes the full 2 minutes, because it tries all tests first. Later ones are shorter.
 - **Installed in the middle of a session?** Then it compares with your last commit, and tells you that anything committed earlier in the session isn't included.
 - **It is quiet when no code changed.** Edits to `.md` and `.rst` files don't count as code.

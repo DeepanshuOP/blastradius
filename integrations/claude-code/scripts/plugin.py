@@ -188,7 +188,7 @@ def part_only(answer: dict, since: str, explain: bool) -> str:
     if not explain:
         return f"COULD NOT CHECK everything. {_so_many(answer)}. {clear}"
     return (f"COULD NOT CHECK everything, so something may still be broken. This project's tests need more than the {WAIT // 60} minutes an automatic "
-            f"check waits, so it runs the ones most related to the change. {_so_many(answer)}. {clear} To check everything, type /blastradius:check")
+            f"check waits, so it runs the ones most related to the change. {_so_many(answer)}. {clear} To try checking everything, type /blastradius:check")
 
 
 def for_the_person(answer: dict, since: str) -> str:

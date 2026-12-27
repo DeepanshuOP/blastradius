@@ -311,7 +311,7 @@ def test_a_part_is_explained_once_and_then_told_in_one_line(claude, plugin, tmp_
     assert said(claude.stop()) == (
         "BlastRadius: COULD NOT CHECK everything, so something may still be broken. This project's tests need more than the 2 minutes an automatic check "
         "waits, so it runs the ones most related to the change. Only 1 test was run, from 1 of 9 test files. Nothing that worked when this session started is broken in those. "
-        "To check everything, type /blastradius:check")
+        "To try checking everything, type /blastradius:check")
     for n in range(2, 4):
         write(claude.project, {"calc.py": GOOD + "\n" * n})
         assert said(claude.stop()) == ("BlastRadius: COULD NOT CHECK everything. Only 1 test was run, from 1 of 9 test files. "
