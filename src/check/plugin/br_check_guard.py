@@ -36,6 +36,7 @@ _PREFIX = _CFG["prefix"]                  # the Python environment, which may si
 _OTHER = tuple(_CFG["other_sources"])     # another checkout the project is installed from
 _NAMES = frozenset(_CFG["names"])         # top-level names the project provides
 _CHANGED = frozenset(_CFG["changed"])     # full real paths of the files that changed
+ONLY = tuple(_CFG.get("only", ()))        # the tests to run, or folders, files and classes of them; empty: all
 _OUT = open(_CFG["events"], "a", encoding="utf-8")
 _WRITE = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 _CODE = (".py", ".pyc", ".so", ".pyd")

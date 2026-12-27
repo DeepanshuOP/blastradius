@@ -8,6 +8,7 @@ Must stay valid on Python 3.8 and on old pytest versions.
 """
 
 import os
+from time import monotonic as _clock      # kept before a test can replace it
 
 import br_check_guard as guard
 import pytest
@@ -75,6 +76,12 @@ def pytest_collectreport(report):
           error=message.partition(":")[0] if outcome == "fail" else "")
 
 
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(items):
+    if guard.ONLY:
+        items[:] = [i for i in items if (_id(i.nodeid) + "::").startswith(guard.ONLY)]
+
+
 def pytest_collection_finish(session):
     _emit(e="items", ids=[_id(i.nodeid) for i in session.items], patterns=list(session.config.getini("python_files")))
 
@@ -82,8 +89,8 @@ def pytest_collection_finish(session):
 def pytest_runtest_logstart(nodeid, location):
     _now.update(id=_id(nodeid), phase="setup", blocked=False)
     _test.clear()
-    _test.update(attempts=0, reran=False, states=[], subs={}, message="", text="", error="")
-    _emit(e="start", id=_now["id"])
+    _test.update(attempts=0, reran=False, states=[], subs={}, message="", text="", error="", began=_clock())
+    _emit(e="start", id=_now["id"], at=_test["began"])
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -187,7 +194,7 @@ def pytest_runtest_logfinish(nodeid, location):
         _emit(e="done", id="%s %s" % (_now["id"], name), state=state, message=message, text=text, error="",
               parent=_now["id"])
     _emit(e="done", id=_now["id"], state=final, message=_test["message"], text=_test["text"], error=_test["error"],
-          parent=None)
+          parent=None, took=_clock() - _test["began"])
     _test.clear()
     _now.update(id=None, phase=None, blocked=False)
 

@@ -47,6 +47,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--timeout", type=_seconds, default=600, metavar="SECONDS", help="limit for one test run (default 600)")
     p.add_argument("--total-timeout", type=_seconds, default=2400, metavar="SECONDS",
                    help="limit for the whole check (default 2400)")
+    p.add_argument("--related", nargs="*", metavar="FILE",
+                   help="don't try the whole suite: run the tests most related to the change, these test files first")
     return parser
 
 
@@ -67,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         old = {s: signal.signal(s, _stop) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
         try:
             settings = Settings(args.timeout, args.total_timeout,
-                                lambda text: print(f"BlastRadius: {text}...", file=sys.stderr, flush=True))
+                                lambda text: print(f"BlastRadius: {text}...", file=sys.stderr, flush=True), args.related)
             outcome = check(Path.cwd(), args.base, args.python, settings)
         except CannotCheck as exc:
             outcome = cannot(str(exc), exc.notices)
