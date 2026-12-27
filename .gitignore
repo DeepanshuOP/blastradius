@@ -28,7 +28,11 @@ __pycache__/
 .env*
 !.env.example
 data/frame/repos.partial.csv
-.claude/
+# Shared Claude Code rules, hook and settings are tracked; personal settings and worktrees are not.
+.claude/*
+!.claude/rules/
+!.claude/hooks/
+!.claude/settings.json
 graphify-out/
 
 # Build output of analysis/build_release.py. Only *.parquet was ignored before,
