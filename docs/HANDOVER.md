@@ -60,7 +60,7 @@
 | Project | **BlastRadius**: execution-grounded change impact prediction for CI |
 | Dataset | **BR-Bench** (D-08; name fixed now that the DOI exists) |
 | Course | VIT **BITE497J Project I**, School of Computer Science Engineering and Information Systems, VIT Vellore |
-| Team | **Deepanshu** (23BIT0264): data + ML, critical path, operator of these sessions · **Sanskriti Singh** (23BIT0256): parsers + measurement · **Prisha Vadhavkar** (23BIT0010): graph + tool |
+| Team | **Deepanshu**: data + ML, critical path, operator of these sessions · **Sanskriti Singh**: parsers + measurement · **Prisha Vadhavkar**: graph + tool |
 | Guide | **Dr. Yoga Raja C A** (co-author on paper and dataset) |
 | Author order (CITATION.cff, paper) | Deepanshu, Sanskriti Singh, Prisha Vadhavkar, Yoga Raja C A |
 | Repo | https://github.com/DeepanshuOP/blastradius (default branch `main`) |

@@ -4,7 +4,7 @@
 > **This document replaces `BlastRadius_Supreme_Roadmap_v1.md` and `BlastRadius_Roadmap_Vol2_Graphify_and_Expansion.md` permanently.** Both sources are archived and are not to be consulted again. Every item in both survives here; Appendix A proves it line by line.
 >
 > **Course:** BITE497J Project I · School of Computer Science Engineering and Information Systems, VIT · Fall Semester 2026–27
-> **Team:** Prisha Vadhavkar (23BIT0010) · Sanskriti Singh (23BIT0256) · Deepanshu (23BIT0264)
+> **Team:** Prisha Vadhavkar · Sanskriti Singh · Deepanshu
 > **Guide:** Dr. Yoga Raja C A
 > **Project domain:** Software Engineering — Software Maintenance and Evolution
 > **Approved title (Zeroth Review, 16-07-2026, status YES):** *BlastRadius: Graph-Based Change Impact Prediction and Dependency Analysis for Software Repositories*
@@ -3184,9 +3184,9 @@ plus a hard pytest assertion that fails CI if check 3 is violated.
 
 | Owner | Primary domain | Phases | Deliverables | Backup |
 | --- | --- | --- | --- | --- |
-| **Deepanshu (23BIT0264)** | Data engineering + ML | 0, 1, 4 | Harvester, labelling engine, predictor, paper integration | Sanskriti (labelling), Prisha (features) |
-| **Prisha Vadhavkar (23BIT0010)** | Graph + tool | 2, 5 | Graphify fork, commit-pinned graphs, CLI, demo UI | Deepanshu |
-| **Sanskriti Singh (23BIT0256)** | Parsers + measurement | 1, 3 | Test-result parsers, baselines, statistical analysis, figures | Prisha |
+| **Deepanshu** | Data engineering + ML | 0, 1, 4 | Harvester, labelling engine, predictor, paper integration | Sanskriti (labelling), Prisha (features) |
+| **Prisha Vadhavkar** | Graph + tool | 2, 5 | Graphify fork, commit-pinned graphs, CLI, demo UI | Deepanshu |
+| **Sanskriti Singh** | Parsers + measurement | 1, 3 | Test-result parsers, baselines, statistical analysis, figures | Prisha |
 
 **Shared:** Phase 6 (paper), weekly integration, and the gold subset re-execution — parallelise across all three machines; it is embarrassingly parallel and **nobody should own it alone**.
 

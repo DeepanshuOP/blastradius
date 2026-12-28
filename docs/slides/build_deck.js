@@ -107,7 +107,7 @@ async function build() {
   s.addText("BlastRadius", { placeholder: "title" });
   s.addText("Graph-Based Change Impact Prediction and Dependency Analysis for Software Repositories", { placeholder: "body" });
   text(s, [
-    { text: "Deepanshu (23BIT0264)  ·  Sanskriti Singh (23BIT0256)  ·  Prisha Vadhavkar (23BIT0010)", options: { breakLine: true } },
+    { text: "Deepanshu  ·  Sanskriti Singh  ·  Prisha Vadhavkar", options: { breakLine: true } },
     { text: "Guide: Dr. Yoga Raja C A", options: { breakLine: true } },
   ], { x: 0.8, y: 4.75, w: 8.2, h: 0.75, fontSize: 15, color: C.background1, paraSpaceAfter: 4 });
   text(s, "BITE497J Project I  ·  Final Review  ·  21 October 2026  ·  SCORE, VIT Vellore", { x: 0.8, y: 5.75, w: 8.2, h: 0.35, fontSize: 13, color: C.background2 });
