@@ -1,0 +1,44 @@
+# The tests of `blastradius check` and of the Claude Code plugin. The research code's tests need data that can't be
+# shipped, so they don't run here.
+name: Check and plugin tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.file }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [test_check, test_check_lies, test_check_part, test_claude_plugin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Install Python 3.11 and the packages in uv.lock
+        run: uv sync --locked --python 3.11 --extra graph
+      - name: Install the other Pythons the plugin supports
+        if: matrix.file == 'test_claude_plugin'
+        run: |
+          uv python install 3.9 3.10 3.11 3.14
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Make a Python with the pytest plugins that three scenarios need
+        if: matrix.file == 'test_check_lies'
+        run: |
+          uv venv --python 3.11 "$RUNNER_TEMP/plugins"
+          uv pip install --python "$RUNNER_TEMP/plugins/bin/python" pytest==9.1.1 pytest-cov==7.1.0 pytest-rerunfailures==16.7 pytest-xdist==3.9.0
+          echo "BR_CHECK_PLUGIN_PYTHON=$RUNNER_TEMP/plugins/bin/python" >> "$GITHUB_ENV"
+      - name: Run the tests
+        run: uv run --no-sync pytest "tests/${{ matrix.file }}.py" -q -rs --durations=5

@@ -10,8 +10,9 @@ experiments E1 to E3 and a demo site.
 
 ## Commands
 - Set up: `uv sync --extra graph --extra ml --extra figures`
-- Check and plugin tests: `uv run pytest tests/test_check.py tests/test_check_lies.py tests/test_claude_plugin.py -q`.
-  They take 5 to 10 minutes. Run the three files at the same time, and in the background.
+- Check and plugin tests: `uv run pytest tests/test_check.py tests/test_check_lies.py tests/test_check_part.py tests/test_claude_plugin.py -q`.
+  They take 5 to 10 minutes. Run the four files at the same time, and in the background.
+  GitHub runs them on every push (`.github/workflows/check.yml`).
 - Everything: `uv run pytest -q`. Many tests skip when `data/` is missing; that's normal.
 - Build the plugin: `python3 scripts/build_claude_plugin.py <folder>`
 
