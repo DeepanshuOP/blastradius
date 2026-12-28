@@ -1,11 +1,17 @@
-# CI integration examples
+# Integrations
 
-**These are examples, not deployments.** Nothing in this directory has been run on a Jenkins server
+- [`claude-code/`](claude-code/README.md): the Claude Code plugin. It is published at
+  [DeepanshuOP/blastradius-check](https://github.com/DeepanshuOP/blastradius-check).
+- `jenkins/` and `github-actions/`: examples from the research, described below.
+
+## CI integration examples
+
+**These are examples, not deployments.** Neither has been run on a Jenkins server
 or a GitHub Actions runner by this project; BR-Bench itself was mined from GitHub Actions logs, but
 BlastRadius has not been wired into a live CI system. The commands are the real CLI of
 `python -m src.agents` and are exercised offline by `tests/test_agents*.py` and `make agents-demo`.
 
-## The division of labour
+### The division of labour
 
 | | Jenkins / GitHub Actions | BlastRadius |
 |---|---|---|

@@ -1,7 +1,7 @@
 # prisha-087 — implementation report
 
 **Date**: 2026-10-04.
-**Operator**: Prisha Vadhavkar (23BIT0010).
+**Operator**: Prisha Vadhavkar.
 **Scope**: close out the five items carried over after the terminal closed —
 verify `382f64d`, verify the release bundle's pseudonymisation, finish the
 mini-corpus reproduction, regenerate the step-2 and step-4 tables from disk,

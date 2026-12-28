@@ -32,8 +32,8 @@ BR-Bench labels a change with the individual tests that *actually failed* in CI,
 mined from GitHub Actions runs, so a predictor can be scored against observed
 execution rather than against another tool's opinion.
 
-**Who created it and who funded it?** Prisha Vadhavkar (23BIT0010), Sanskriti
-Singh (23BIT0256) and Deepanshu (23BIT0264), VIT, course BITE497J Project I,
+**Who created it and who funded it?** Prisha Vadhavkar, Sanskriti
+Singh and Deepanshu, VIT, course BITE497J Project I,
 guide Dr. Yoga Raja C A. No external funding. Target venue: MSR 2027 Data & Tool
 Showcase.
 

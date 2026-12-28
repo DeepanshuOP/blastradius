@@ -11,7 +11,7 @@ c. data/interim/CORPUS_PIN.json records git_head_sha 22de7a30 and a 2026-09-02 r
    (12,072/12,072) are unchanged — the corpus did not move, only the code provenance did.
 
 **Written:** 6 September 2026
-**Operator:** Deepanshu (23BIT0264, GitHub `DeepanshuOP`) · **Repo:** `/home/shree/blastradius` (WSL2 Ubuntu)
+**Operator:** Deepanshu (GitHub `DeepanshuOP`) · **Repo:** `/home/shree/blastradius` (WSL2 Ubuntu)
 **Repo HEAD at writing:** `db19c577a2ddad92b29cfed9a7d11ef17d8d864d`
 
 Read this whole document before writing a prompt. It is written so a chat with no prior
@@ -96,9 +96,9 @@ a cross-repo tool (§44, deferred), or anything with an LLM in the reproducible 
 
 | Person | Owns |
 |---|---|
-| **Deepanshu** (23BIT0264) | Phases 0, 1, 4 — the entire critical path |
-| **Prisha Vadhavkar** (23BIT0010) | Graph layer (§10) and tool/demo (§13) — **both cut from this submission**, handover pending |
-| **Sanskriti Singh** (23BIT0256) | Parsers, measurement, literature |
+| **Deepanshu** | Phases 0, 1, 4 — the entire critical path |
+| **Prisha Vadhavkar** | Graph layer (§10) and tool/demo (§13) — **both cut from this submission**, handover pending |
+| **Sanskriti Singh** | Parsers, measurement, literature |
 | **Dr. Yoga Raja C A** | Faculty guide — **briefing overdue by many weeks** |
 
 ### Two deadlines, and they are different deliverables
