@@ -27,8 +27,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-      - name: Install Python 3.11 and the packages in uv.lock
-        run: uv sync --locked --python 3.11 --extra graph
+      - name: Install the pinned Python and the packages in uv.lock
+        run: uv sync --locked --extra graph
       - name: Install the other Pythons the plugin supports
         if: matrix.file == 'test_claude_plugin'
         run: |
