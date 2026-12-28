@@ -4,6 +4,10 @@ Claude says "done". Did it break something that worked before? If you can't judg
 
 It runs your tests on the code from the start of the session and on the code now, and compares them. No AI decides the answer, and nothing leaves your computer.
 
+![Claude changes the currency codes, BlastRadius names three tests that broke, and Claude fixes the cause](https://raw.githubusercontent.com/DeepanshuOP/blastradius/main/docs/demo.gif)
+
+*A real session, with some screens held longer so you can read them. Claude was asked not to run anything, so it is the plugin that finds the break. [How it was recorded](https://github.com/DeepanshuOP/blastradius/blob/main/docs/DEMO_RECORDING.md)*
+
 ## Install
 
 In a terminal:
@@ -31,6 +35,16 @@ To turn it on again, use `enable` instead of `disable`.
 ## Know this too: on slow projects most breaks may be missed
 
 If all your tests don't fit in 2 minutes, only a part of them is run after a change, and **most breaks may be missed**. In our first exam with 70 planted bugs, that part found 18. Of 8 random bugs in a larger project, it found 3. You are told every time that only a part was checked. It is never called CHECKED. To try checking everything, type `/blastradius:check`. On a very large project even that can end without an answer.
+
+## How well it works
+
+| Exam | Result | What it doesn't show |
+|---|---|---|
+| Find a planted bug, and don't blame the change for a bug that was already there | 140 of 140 right | 70 small planted bugs, each asked two ways, in four small Python projects. They aren't mistakes people made. |
+| Notice when an edited test hides a bug, and leave harmless test edits alone | 70 of 70 and 70 of 70 | The same bugs and projects. A reviewer found other ways to hide a bug that this exam doesn't contain. |
+| Find a planted bug when there is no time for all the tests | 18 of 70 on later checks, 1 of 70 on the first | The same bugs, with the tests slowed down on purpose. After we changed a rule because of this score it was 38 and 29, which is not a fresh result. |
+
+The rules of each exam and every single answer are in [`scripts/`](https://github.com/DeepanshuOP/blastradius/tree/main/scripts) of the main repository.
 
 ## What you will see
 
